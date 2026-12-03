@@ -151,7 +151,7 @@ test('lifeAgent.runLifeAgentQuery respects clause-level negation & custom film t
     onSetPosterFinish: (f) => { posterSet = f; },
     onSelectFilmTitle: (t) => { titleSet = t; },
     onRevealFinale: () => {},
-    onQuickAddRecord: () => {},
+    onQuickAddSentence: () => {},
     onDownloadCleanCsv: () => { csvCalled = true; },
   };
 

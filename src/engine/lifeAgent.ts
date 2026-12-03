@@ -1036,13 +1036,13 @@ export async function runLifeAgentQuery(
   if (privacyMode === 'ai-summary' && !quietEditMatch && !wantsQuickLog) {
     try {
       // Strictly anonymize BOTH query and recent history before sending to cloud planner (0 raw merchants/amounts!)
-      const maskedQuery = anonymizeTextForLlm(q, records).masked;
+      const queryAnon = anonymizeTextForLlm(q, records);
       const maskedHistory = history.slice(-4).map((h) => ({
         role: h.role,
         text: anonymizeTextForLlm(h.text.slice(0, 140), records).masked,
       }));
       const planRes = await postServerAiTask('agent-plan', {
-        query: maskedQuery,
+        query: queryAnon.masked,
         history: maskedHistory,
       });
       if (planRes.ok && planRes.content) {
@@ -1052,7 +1052,14 @@ export async function runLifeAgentQuery(
         };
         if (parsedPlan.negated) plannerNegated = true;
         if (Array.isArray(parsedPlan.tools) && parsedPlan.tools.length > 0) {
-          plannedTools = parsedPlan.tools.map((t) => ({ name: t.name, args: t.args || {} }));
+          // Restore any anonymized placeholders (e.g. [商户1]) inside LLM-returned string args locally!
+          plannedTools = parsedPlan.tools.map((t) => {
+            const restoredArgs: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(t.args || {})) {
+              restoredArgs[k] = typeof v === 'string' ? queryAnon.restore(v).text : v;
+            }
+            return { name: t.name, args: restoredArgs };
+          });
           toolTrace.push(
             `✓ LLM Function-Calling 规划器选中工具：[${plannedTools.map((t) => t.name).join(', ')}]`
           );
@@ -1540,6 +1547,7 @@ export async function runLifeAgentQuery(
     if (status.configured) {
       try {
         const { masked, restore, maskedCount } = anonymizeTextForLlm(finalAnswer, records);
+        if (maskedCount === 0) throw new Error('skip-polish-no-placeholders');
         const polishRes = await postServerAiTask('polish', { masked });
         if (polishRes.ok) {
           const llmText = polishRes.content;

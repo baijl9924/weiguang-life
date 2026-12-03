@@ -258,7 +258,7 @@ export async function curateMemoriesWithCloudAi(
   // BEFORE anything is ever sent to Cloud AI so sensitive names never leave the browser.
   const localExcludedNames = new Set(localReport.excluded.map((e) => e.merchant));
   const SENSITIVE_LOCAL_RE =
-    /(医院|诊所|卫生院|药房|药店|药业|门诊|口腔|妇幼|体检|医保|物业|小区|社区服务|居委|街道办|公安|政务|税务|法院|社保|公积金|燃气|供暖|水务|电网)/;
+    /(医院|诊所|卫生院|药房|药店|药业|门诊|口腔|妇幼|妇科|男科|产科|肿瘤|心理|精神|体检|医保|物业|小区|公寓|大厦|园区|食堂|员工餐|驿站|快递|菜鸟|丰巢|社区服务|居委|街道办|公安|政务|税务|法院|律师|催收|典当|成人|社保|公积金|燃气|供暖|水务|电网)/;
   const candidates = extractSanitizedMemoryCandidates(records).filter(
     (c) => !localExcludedNames.has(c.name) && !SENSITIVE_LOCAL_RE.test(c.name)
   );

@@ -105,20 +105,6 @@ function loadPersistedState(): PersistedUserState {
   }
 }
 
-const PRELOAD_ART_URLS = [
-  './art/prologue-panorama.webp',
-  './art/season-spring.webp',
-  './art/season-summer.webp',
-  './art/season-autumn.webp',
-  './art/season-winter.webp',
-  './art/care-cafe-scene.webp',
-  './art/care-midnight-scene.webp',
-  './art/journey-wander-scene.webp',
-  './art/first-times-hero.webp',
-  './art/reunion-shop-scene.webp',
-  './art/highlight-treat-scene.webp',
-  './art/desk-receipt-bg.webp',
-];
 
 function getParticleTheme(
   sceneIndex: number,
@@ -280,10 +266,22 @@ export default function App() {
     });
   }, [isSample, samplePersona, wechatRecords, alipayRecords, manualRecords, recordOverrides]);
 
-  // Progressive art preloading: only fetch images for current + next scene instead of all 12 at once
+  // Accurate per-scene art preloading: fetch current + next scene's exact WebP assets
   useEffect(() => {
-    const startIdx = Math.min(sceneIndex, PRELOAD_ART_URLS.length - 1);
-    const urls = PRELOAD_ART_URLS.slice(startIdx, startIdx + 2);
+    const SCENE_ART_MAP: Record<number, string[]> = {
+      0: ['./art/prologue-panorama.webp'],
+      1: ['./art/season-spring.webp', './art/season-summer.webp', './art/season-autumn.webp', './art/season-winter.webp'],
+      2: ['./art/care-cafe-scene.webp', './art/care-midnight-scene.webp'],
+      3: ['./art/journey-wander-scene.webp', './art/first-times-hero.webp'],
+      4: ['./art/reunion-shop-scene.webp', './art/highlight-treat-scene.webp'],
+      5: ['./art/desk-receipt-bg.webp'],
+      6: ['./art/desk-receipt-bg.webp'],
+      7: ['./art/desk-receipt-bg.webp'],
+    };
+    const urls = new Set<string>([
+      ...(SCENE_ART_MAP[sceneIndex] || []),
+      ...(SCENE_ART_MAP[sceneIndex + 1] || []),
+    ]);
     urls.forEach((url) => {
       const img = new Image();
       img.decoding = 'async';
@@ -1115,8 +1113,8 @@ export default function App() {
       let nextManual = manualRecords;
 
       for (const b of batches) {
-        if (b.source === 'wechat') nextWechat = b.records;
-        else if (b.source === 'alipay') nextAlipay = b.records;
+        if (b.source === 'wechat') nextWechat = mergeBillSources([nextWechat, b.records]).records;
+        else if (b.source === 'alipay') nextAlipay = mergeBillSources([nextAlipay, b.records]).records;
         else nextManual = [...nextManual, ...b.records];
       }
 
@@ -1155,6 +1153,7 @@ export default function App() {
       alipayRecords,
       manualRecords,
       goToScene,
+      privacyMode,
       allowCloudCurator,
       runAiMemoryCuration,
       showToast,
@@ -1329,8 +1328,8 @@ export default function App() {
 
   const effectiveWhisper = aiWhisper || analysis.defaultWhisper;
   const effectiveFilmTitle =
-    customFilmTitle && analysis.annualFilm.altFilmTitles.includes(customFilmTitle)
-      ? customFilmTitle
+    customFilmTitle && customFilmTitle.trim().length >= 2
+      ? customFilmTitle.trim()
       : analysis.annualFilm.filmTitle;
   const currentSceneSpec = schedule.scenes[sceneIndex];
   const rawSubDurationMs =
@@ -1579,7 +1578,8 @@ export default function App() {
         </p>
       </aside>
 
-      <Suspense fallback={null}>
+      {ledgerSheetOpen && (
+          <Suspense fallback={null}>
           <SeasonLedgerSheet
         open={ledgerSheetOpen}
         analysis={analysis}
@@ -1589,8 +1589,10 @@ export default function App() {
         onClose={() => setLedgerSheetOpen(false)}
       />
           </Suspense>
+        )}
 
-      <Suspense fallback={null}>
+      {billExplorerOpen && (
+          <Suspense fallback={null}>
           <BillExplorerSheet
         open={billExplorerOpen}
         records={effectiveRecords}
@@ -1600,8 +1602,10 @@ export default function App() {
         onDownloadCleanCsv={handleDownloadCleanCsv}
       />
           </Suspense>
+        )}
 
-      <Suspense fallback={null}>
+      {drawerOpen && (
+          <Suspense fallback={null}>
           <IntakeDrawer
         open={drawerOpen}
         initialTab={drawerTab}
@@ -1622,8 +1626,10 @@ export default function App() {
         onChangePrivacyMode={handleChangePrivacyMode}
       />
           </Suspense>
+        )}
 
-      <Suspense fallback={null}>
+      {curatorModalOpen && (
+          <Suspense fallback={null}>
           <MemoryCuratorModal
         open={curatorModalOpen}
         report={activeCurationReport}
@@ -1634,6 +1640,7 @@ export default function App() {
         onClose={() => setCuratorModalOpen(false)}
       />
           </Suspense>
+        )}
 
       <div
         role="status"

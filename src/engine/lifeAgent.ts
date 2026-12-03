@@ -890,11 +890,11 @@ export function anonymizeTextForLlm(
     return token;
   });
 
-  // Scrub BOTH raw merchant and normalized merchant names (length >= 2) longest-first
+  // Scrub raw merchant, normalized merchant, AND item descriptions (length >= 2) longest-first
   const uniqueMerchants = Array.from(
     new Set(
       records
-        .flatMap((r) => [r.merchant, r.merchantNormalized])
+        .flatMap((r) => [r.merchant, r.merchantNormalized, r.item])
         .filter((n): n is string => Boolean(n) && n.length >= 2)
     )
   ).sort((a, b) => b.length - a.length);
@@ -907,15 +907,31 @@ export function anonymizeTextForLlm(
     }
   }
 
-  masked = masked.replace(/¥\s*\d[\d,]*(?:\.\d{1,2})?/g, (full) => {
+  // Scrub mobile phone numbers (11-digit CN mobile)
+  masked = masked.replace(/\b1[3-9]\d{9}\b/g, (full) => {
+    mIdx += 1;
+    const token = `[商户${mIdx}]`;
+    dict.set(token, full);
+    return token;
+  });
+
+  // Scrub half-width ¥, full-width ￥, and trailing 元/块 amounts
+  masked = masked.replace(/(?:[¥￥]\s*\d[\d,]*(?:\.\d{1,2})?|\d[\d,]*(?:\.\d{1,2})?\s*(?:元|块))/g, (full) => {
     aIdx += 1;
     const token = `[金额${aIdx}]`;
     dict.set(token, full);
     return token;
   });
 
-  // Scrub full ISO dates YYYY-MM-DD BEFORE MM-DD so years never leak
+  // Scrub ISO dates YYYY-MM-DD, Chinese dates (YYYY年M月D日 / M月D日), and MM-DD
   masked = masked.replace(/\b\d{4}[-.]\d{1,2}[-.]\d{1,2}\b/g, (full) => {
+    dIdx += 1;
+    const token = `[日期${dIdx}]`;
+    dict.set(token, full);
+    return token;
+  });
+
+  masked = masked.replace(/(?:\d{4}年)?\d{1,2}月(?:\d{1,2}[日号]?)?/g, (full) => {
     dIdx += 1;
     const token = `[日期${dIdx}]`;
     dict.set(token, full);
@@ -987,21 +1003,47 @@ export async function runLifeAgentQuery(
   let inlineChart: AgentInlineChart | undefined;
   let effectiveMarkedSubs: Record<string, boolean> = { ...markedSubs };
 
-  // === HYBRID TOOL PLANNING: Real LLM Function Calling (when AI mode is enabled) + Deterministic Local Fallback ===
-  const hasMutationNegation = /(不要|别|不用|先不|莫要|千万别|暂不).{0,10}(全选|勾上|勾选|帮我关|替我关|全部关|标为关|关掉|取消|切换|换|改)/.test(q);
-  const quietEditMatch = q.match(
-    /(?:把\s*)?(\d{1,2})[.\-月](\d{1,2})日?\s*(?:的?\s*留白日?)?\s*(?:改成|改写成|写上|记录为)\s*[“"「]?([^”"」]+)[”"」]?/
-  );
-  const wantsQuickLog = /(?:帮我记|记一笔|记下来)\s*(.+)/.exec(q);
+  // === CLAUSE-LEVEL NEGATION GUARD + PRIVACY-SAFE REAL LLM FUNCTION CALLING ===
+  const clauses = q
+    .split(/[，,。；;！？!?]|(?=但是|不过|可是|但)/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+  const NEG_RE = /(不要|别|不用|先不|莫要|千万别|暂不|算了吧|算了|不必|勿)/;
+  const isActionNegated = (targetRe: RegExp): boolean =>
+    clauses.some((c) => targetRe.test(c) && NEG_RE.test(c));
+  const isActionAffirmed = (targetRe: RegExp): boolean =>
+    clauses.some((c) => targetRe.test(c) && !NEG_RE.test(c));
+
+  const negMarkSubs = isActionNegated(/(续费|订阅|会员)/);
+  const negPoster = isActionNegated(/(海报|材质|质感|背景|皮肤|暗夜|黑金|全息|镭射|暖纸)/);
+  const negFilmTitle = isActionNegated(/(片名|电影名)/);
+  const negExportCsv = isActionNegated(/(csv|合并账单|表格|excel)/i);
+  const negExportMd = isActionNegated(/(markdown|\.md|复盘文档|复盘报告|年度复盘|导出)/i);
+  const negOpenExplorer = isActionNegated(/(查账台|全账单|翻账单|查明细|看明细|打开明细|搜索账单)/);
+  const negQuietEdit = isActionNegated(/(留白|改成|改写成|写上|记录为)/);
+  const negQuickLog = isActionNegated(/(帮我记|记一笔|记下来)/);
+
+  const quietEditMatch = negQuietEdit
+    ? null
+    : q.match(
+        /(?:把\s*)?(\d{1,2})[.\-月](\d{1,2})日?\s*(?:的?\s*留白日?)?\s*(?:改成|改写成|写上|记录为)\s*[“"「]?([^”"」]+)[”"」]?/
+      );
+  const wantsQuickLog = negQuickLog ? null : /(?:帮我记|记一笔|记下来)\s*(.+)/.exec(q);
 
   let plannedTools: Array<{ name: string; args: Record<string, unknown> }> | null = null;
-  let plannerNegated = hasMutationNegation;
+  let plannerNegated = false;
 
   if (privacyMode === 'ai-summary' && !quietEditMatch && !wantsQuickLog) {
     try {
+      // Strictly anonymize BOTH query and recent history before sending to cloud planner (0 raw merchants/amounts!)
+      const maskedQuery = anonymizeTextForLlm(q, records).masked;
+      const maskedHistory = history.slice(-4).map((h) => ({
+        role: h.role,
+        text: anonymizeTextForLlm(h.text.slice(0, 140), records).masked,
+      }));
       const planRes = await postServerAiTask('agent-plan', {
-        query: q,
-        history: history.slice(-4).map((h) => ({ role: h.role, text: h.text.slice(0, 120) })),
+        query: maskedQuery,
+        history: maskedHistory,
       });
       if (planRes.ok && planRes.content) {
         const parsedPlan = JSON.parse(planRes.content) as {
@@ -1021,57 +1063,89 @@ export async function runLifeAgentQuery(
     }
   }
 
+  const useLlmPlan = Boolean(plannedTools && plannedTools.length > 0);
+  const getPlannedArgs = (name: string): Record<string, unknown> | undefined =>
+    plannedTools?.find((t) => t.name === name)?.args;
   const hasPlanned = (name: string) => Boolean(plannedTools?.some((t) => t.name === name));
 
   const wantsMarkSubs =
+    !negMarkSubs &&
     !plannerNegated &&
-    (hasPlanned('batch_mark_subs') ||
-      (/(全选|勾上|勾选|帮我关|替我关|全部关|标为关)/.test(q) && /(续费|订阅|会员)/.test(q)));
+    (useLlmPlan
+      ? hasPlanned('batch_mark_subs')
+      : isActionAffirmed(/(全选|勾上|勾选|帮我关|替我关|全部关|标为关)/) &&
+        isActionAffirmed(/(续费|订阅|会员)/));
+
   const wantsPosterFinish =
-    !plannerNegated &&
-    (hasPlanned('set_poster_finish') ||
-      /(海报|材质|质感|背景|皮肤).*(暗夜|黑金|全息|镭射|暖纸|胶片)|(暗夜|黑金|全息|镭射|暖纸).*(海报|质感)/.test(
-        q
-      ));
+    !negPoster &&
+    (useLlmPlan
+      ? hasPlanned('set_poster_finish')
+      : isActionAffirmed(
+          /(海报|材质|质感|背景|皮肤).*(暗夜|黑金|全息|镭射|暖纸|胶片)|(暗夜|黑金|全息|镭射|暖纸).*(海报|质感)/
+        ));
+
   const wantsFilmTitle =
-    !plannerNegated &&
-    (hasPlanned('select_film_title') || /(换|改|切换).{0,5}(片名|电影名)|片名换成/.test(q));
+    !negFilmTitle &&
+    (useLlmPlan
+      ? hasPlanned('select_film_title')
+      : isActionAffirmed(/(换|改|切换).{0,5}(片名|电影名)|片名换成/));
 
-  const wantsDuplicates =
-    hasPlanned('audit_duplicates') || /(重复扣款|扣重|重复扣|双倍扣|漏退款|同日重复|查重)/.test(q);
+  const wantsDuplicates = useLlmPlan
+    ? hasPlanned('audit_duplicates')
+    : /(重复扣款|扣重|重复扣|双倍扣|漏退款|同日重复|查重)/.test(q);
+
   const wantsOpenExplorer =
-    hasPlanned('open_explorer') ||
-    /(查账台|全账单|翻账单|查明细|看明细|打开明细|搜索账单|查账(?!重))/.test(q);
+    !negOpenExplorer &&
+    (useLlmPlan
+      ? hasPlanned('open_explorer')
+      : /(查账台|全账单|翻账单|查明细|看明细|打开明细|搜索账单|查账(?!重))/.test(q));
+
   const wantsExportCsv =
-    hasPlanned('export_csv') ||
-    /(导出\s*csv|合并账单|导出表格|导出\s*excel|\.csv|表格|excel)/i.test(q);
+    !negExportCsv &&
+    (useLlmPlan
+      ? hasPlanned('export_csv')
+      : /(导出\s*csv|合并账单|导出表格|导出\s*excel|\.csv|表格|excel)/i.test(q));
+
   const wantsExportMd =
-    hasPlanned('export_md') ||
-    /(markdown|\.md|复盘文档|复盘报告|年度复盘|完整报告)/i.test(q) ||
-    (/导出/.test(q) && !wantsExportCsv && !/(ics|日历|海报|图)/i.test(q));
+    !negExportMd &&
+    (useLlmPlan
+      ? hasPlanned('export_md')
+      : /(markdown|\.md|复盘文档|复盘报告|年度复盘|完整报告)/i.test(q) ||
+        (/导出/.test(q) && !/(csv|表格|excel|ics|日历|海报|图)/i.test(q)));
 
-  const wantsAnomalies =
-    hasPlanned('detect_anomalies') || /(最贵|大额|异常|花在哪|消费结构|占比|前几|最大一笔|大头)/.test(q);
-  const wantsMonthly =
-    hasPlanned('analyze_monthly_trend') ||
-    (!/留白|安静日/.test(q) && /(月度|每月|哪个月|曲线|趋势|柱状图|花超|波动|总支出|一共花)/.test(q));
+  const wantsAnomalies = useLlmPlan
+    ? hasPlanned('detect_anomalies')
+    : /(最贵|大额|异常|花在哪|消费结构|占比|前几|最大一笔|大头)/.test(q);
+
+  const wantsMonthly = useLlmPlan
+    ? hasPlanned('analyze_monthly_trend')
+    : !/留白|安静日/.test(q) && /(月度|每月|哪个月|曲线|趋势|柱状图|花超|波动|总支出|一共花)/.test(q);
+
   const wantsSubs =
-    hasPlanned('audit_subscriptions') ||
-    (!plannerNegated && /(日历|提醒|ics|续费|订阅|会员|包月|退订|取消订阅|关闭续费)/.test(q));
-  const wantsSavings =
-    hasPlanned('simulate_savings') ||
-    /(省钱|省下|攒钱|预算|周预算|每周自由|刚性|弹性|规划|下个月|下月|目标|少花)/.test(q);
-  const wantsNight =
-    hasPlanned('analyze_late_night') || /(深夜|熬夜|加班|晚上|最晚|夜宵)/.test(q);
-  const wantsTopic =
-    hasPlanned('query_topic') ||
-    /(咖啡|奶茶|拿铁|冰咖|饮品|豆浆|喝咖啡|喝奶茶|吃喝|餐饮|吃饭|外卖|美食|火锅|出行|交通|地铁|通勤|旅游|旅行|电影|演出|书店|鲜花|买花|花店|绿植|悦己|购物|迪士尼|山姆)/.test(
-      q
-    );
+    !negMarkSubs &&
+    (useLlmPlan
+      ? hasPlanned('audit_subscriptions')
+      : /(日历|提醒|ics|续费|订阅|会员|包月|退订|取消订阅|关闭续费)/.test(q));
 
-  if (plannerNegated && /(续费|订阅|会员|海报|片名)/.test(q)) {
-    toolTrace.push('✓ 否定意图保护：检测到“不要/别”否定表达，已阻止所有状态写操作');
-    answerParts.push('明白，已按你的要求**保持现状不做任何改动**。如果你之后想调整，随时告诉我即可。');
+  const wantsSavings = useLlmPlan
+    ? hasPlanned('simulate_savings')
+    : /(省钱|省下|攒钱|预算|周预算|每周自由|刚性|弹性|规划|下个月|下月|目标|少花)/.test(q);
+
+  const wantsNight = useLlmPlan
+    ? hasPlanned('analyze_late_night')
+    : /(深夜|熬夜|加班|晚上|最晚|夜宵)/.test(q);
+
+  const wantsTopic = useLlmPlan
+    ? hasPlanned('query_topic')
+    : /(咖啡|奶茶|拿铁|冰咖|饮品|豆浆|喝咖啡|喝奶茶|吃喝|餐饮|吃饭|外卖|美食|火锅|出行|交通|地铁|通勤|旅游|旅行|电影|演出|书店|鲜花|买花|花店|绿植|悦己|购物|迪士尼|山姆)/.test(
+        q
+      );
+
+  const anyNegated =
+    negMarkSubs || negPoster || negFilmTitle || negExportCsv || negExportMd || negOpenExplorer || negQuietEdit || negQuickLog || plannerNegated;
+  if (anyNegated) {
+    toolTrace.push('✓ 否定意图保护：检测到子句级否定表达，已阻止被否定的状态/导出操作');
+    answerParts.push('明白，已按你的要求跳过被否定的操作，不会误改你的报告或触发下载。');
   }
 
   // --- 1. BI-DIRECTIONAL MUTATION TOOLS (All callbacks live-wired to 8-scene map 0..7!) ---
@@ -1113,11 +1187,15 @@ export async function runLifeAgentQuery(
   }
 
   if (wantsPosterFinish) {
-    const targetFinish: PosterFinishId = /(暗夜|黑金)/.test(q)
-      ? 'midnight'
-      : /(全息|镭射)/.test(q)
-        ? 'holo'
-        : 'paper';
+    const plannedFinish = getPlannedArgs('set_poster_finish')?.finish;
+    const targetFinish: PosterFinishId =
+      plannedFinish === 'midnight' || plannedFinish === 'holo' || plannedFinish === 'paper'
+        ? plannedFinish
+        : /(暗夜|黑金|深色)/.test(q)
+          ? 'midnight'
+          : /(全息|镭射)/.test(q)
+            ? 'holo'
+            : 'paper';
     const labelMap: Record<PosterFinishId, string> = {
       paper: '暖纸胶片',
       midnight: '暗夜黑金',
@@ -1140,7 +1218,13 @@ export async function runLifeAgentQuery(
     const explicitMatch = q.match(/《([^》]{2,18})》/);
     const explicitTitle = explicitMatch ? `《${explicitMatch[1]}》` : null;
     const matchedAlt = explicitTitle ? alts.find((t) => t === explicitTitle) : undefined;
-    const nextTitle = explicitTitle || matchedAlt || alts[1] || alts[0] || analysis.annualFilm.filmTitle;
+    const plannedTitleRaw = typeof getPlannedArgs('select_film_title')?.title === 'string'
+      ? String(getPlannedArgs('select_film_title')?.title).trim().slice(0, 20)
+      : '';
+    const plannedTitle = plannedTitleRaw
+      ? plannedTitleRaw.startsWith('《') ? plannedTitleRaw : `《${plannedTitleRaw}》`
+      : null;
+    const nextTitle = explicitTitle || plannedTitle || matchedAlt || alts[1] || alts[0] || analysis.annualFilm.filmTitle;
     mutations.onSelectFilmTitle(nextTitle);
     mutations.onRevealFinale();
     mutations.onJumpScene(7);
@@ -1172,7 +1256,17 @@ export async function runLifeAgentQuery(
   }
 
   if (wantsOpenExplorer) {
-    const smartFilter = deriveExplorerFilterFromQuery(q, analysis, records);
+    const plannedExpArgs = getPlannedArgs('open_explorer');
+    const derivedFilter = deriveExplorerFilterFromQuery(q, analysis, records);
+    const smartFilter: BillExplorerFilter = {
+      ...derivedFilter,
+      ...(typeof plannedExpArgs?.query === 'string' && plannedExpArgs.query.trim()
+        ? { query: plannedExpArgs.query.trim().slice(0, 24) }
+        : {}),
+      ...(typeof plannedExpArgs?.category === 'string' && plannedExpArgs.category.trim()
+        ? { category: plannedExpArgs.category.trim().slice(0, 20) }
+        : {}),
+    };
     mutations.onOpenBillExplorer?.(smartFilter);
     const filterSummary = [
       smartFilter.month ? `月份 ${smartFilter.month}` : '',
@@ -1306,7 +1400,11 @@ export async function runLifeAgentQuery(
     const amtMatch =
       q.match(/(?:省下?|攒下?|存下?|预算|控制在?|留出?)\s*[¥￥]?\s*(\d{2,5})(?!\s*[月日号.])/) ||
       q.match(/[¥￥]\s*(\d{2,5})/);
-    const target = amtMatch ? Number(amtMatch[1]) : undefined;
+    const plannedSaveRaw = Number(getPlannedArgs('simulate_savings')?.targetMonthlySave);
+    const plannedSave = Number.isFinite(plannedSaveRaw) && plannedSaveRaw >= 50 && plannedSaveRaw <= 50000
+      ? Math.round(plannedSaveRaw)
+      : undefined;
+    const target = plannedSave ?? (amtMatch ? Number(amtMatch[1]) : undefined);
     const sim = toolSimulateSavingsPlan(analysis, target);
     const bp = sim.budgetPlan;
     toolTrace.push(
@@ -1345,7 +1443,10 @@ export async function runLifeAgentQuery(
   }
 
   if (wantsTopic && !wantsQuickLog) {
-    const results = toolQuerySpendByTopics(records, q);
+    const plannedTopic = typeof getPlannedArgs('query_topic')?.topic === 'string'
+      ? String(getPlannedArgs('query_topic')?.topic).trim()
+      : '';
+    const results = toolQuerySpendByTopics(records, plannedTopic || q);
     for (const res of results) {
       toolTrace.push(
         `✓ 调用 querySpendByTopic("${res.label}") → 命中 ${res.count} 笔，累计 ¥${res.total.toLocaleString()}`

@@ -18,12 +18,14 @@ export interface CsvParseResult {
 function hashOrderId(raw: string): string | undefined {
   const s = raw.trim();
   if (!s || s === '/') return undefined;
-  let h = 0x811c9dc5;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x050c5d1f;
   for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x01000193);
   }
-  return (h >>> 0).toString(16).padStart(8, '0');
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 /**
@@ -154,6 +156,7 @@ interface PendingRefund {
   date: string;
   merchantNormalized: string;
   amount: number;
+  orderHash?: string;
 }
 
 /**
@@ -222,6 +225,8 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
 
   const records: BillRecord[] = [];
   const refunds: PendingRefund[] = [];
+  // Track spend rows already excluded as full refunds so companion refund rows do NOT double-deduct innocent spend rows
+  const alreadyOffsetSpend: Array<{ date: string; merchantNormalized: string; amount: number; orderHash?: string; used: boolean }> = [];
   let skippedCount = 0;
 
   for (let i = headerIdx + 1; i < rows.length; i++) {
@@ -247,6 +252,10 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
       merchantRaw && merchantRaw !== '/' ? merchantRaw : itemRaw && itemRaw !== '/' ? itemRaw : '日常小店';
     const normMerchant = normalizeMerchant(cleanMerchant).slice(0, 32);
 
+    const rawOrderId = idxOrderId >= 0 ? String(cols[idxOrderId] ?? '') : '';
+    const orderHash = hashOrderId(rawOrderId);
+    const roundedAmt = Math.round(amount * 100) / 100;
+
     // Collect standalone refund rows (income / neutral rows containing 退款/退回) for net-spend offset
     const isRefundRow =
       dir !== '支出' &&
@@ -255,7 +264,8 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
       refunds.push({
         date: dt.date,
         merchantNormalized: normMerchant,
-        amount: Math.round(amount * 100) / 100,
+        amount: roundedAmt,
+        orderHash,
       });
       skippedCount++;
       continue;
@@ -266,9 +276,18 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
       continue;
     }
 
-    // Drop fully cancelled/failed/fully-refunded rows, but KEEP "部分退款" so net amount can be offset!
-    const isPartialRefund = /部分退款/.test(status);
+    // Keep partial refunds including WeChat "已退款(￥XX.XX)" / "部分退款"
+    const isPartialRefund = /部分退款|已退款\s*[（(]\s*[¥￥]?\s*\d/.test(status);
     if (status && !isPartialRefund && /(关闭|全额退款|已退款|退款成功|失败|撤回|退回)/.test(status)) {
+      if (/(全额退款|已退款|退款成功|退回)/.test(status)) {
+        alreadyOffsetSpend.push({
+          date: dt.date,
+          merchantNormalized: normMerchant,
+          amount: roundedAmt,
+          orderHash,
+          used: false,
+        });
+      }
       skippedCount++;
       continue;
     }
@@ -282,37 +301,61 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
       continue;
     }
 
-    const rawOrderId = idxOrderId >= 0 ? String(cols[idxOrderId] ?? '') : '';
     records.push({
       id: `${detectedSource}-${i}-${dt.date}`,
       date: dt.date,
       time: dt.time,
       timeSec: dt.timeSec,
-      orderHash: hashOrderId(rawOrderId),
+      orderHash,
       merchant: cleanMerchant.slice(0, 42),
       merchantNormalized: normMerchant,
       item: (itemRaw && itemRaw !== '/' ? itemRaw : cleanMerchant).slice(0, 56),
       category: categoryRaw.slice(0, 20),
-      amount: Math.round(amount * 100) / 100,
+      amount: roundedAmt,
       source: detectedSource,
     });
   }
 
-  // Offset standalone refunds against matching spend records (same normalized merchant, within 30 days)
+  // Offset standalone refunds safely:
+  // 1) If this refund corresponds to an already-skipped full-refund spend row, consume that marker & do NOT touch other orders!
+  // 2) Otherwise prefer exact orderHash match, then exact amount match, and never match a purchase AFTER the refund date.
   let refundsMatched = 0;
   for (const rf of refunds) {
     const rfMs = Date.parse(`${rf.date}T00:00:00Z`);
+    const matchedSkipped = alreadyOffsetSpend.find(
+      (sk) =>
+        !sk.used &&
+        ((rf.orderHash && sk.orderHash === rf.orderHash) ||
+          (sk.merchantNormalized === rf.merchantNormalized &&
+            Math.abs(sk.amount - rf.amount) <= 0.01 &&
+            rfMs >= Date.parse(`${sk.date}T00:00:00Z`) &&
+            rfMs - Date.parse(`${sk.date}T00:00:00Z`) <= 30 * 86_400_000))
+    );
+    if (matchedSkipped) {
+      matchedSkipped.used = true;
+      refundsMatched++;
+      continue;
+    }
+
     let bestIdx = -1;
-    let bestDiff = Infinity;
+    let bestScore = Infinity;
     for (let j = 0; j < records.length; j++) {
       const rec = records[j];
+      if (rf.orderHash && rec.orderHash && rec.orderHash === rf.orderHash) {
+        bestIdx = j;
+        break;
+      }
       if (rec.merchantNormalized !== rf.merchantNormalized) continue;
       if (rec.amount < rf.amount - 0.01) continue;
       const recMs = Date.parse(`${rec.date}T00:00:00Z`);
       const diff = rfMs - recMs;
-      if (diff >= -86_400_000 && diff <= 30 * 86_400_000 && Math.abs(diff) < bestDiff) {
-        bestDiff = Math.abs(diff);
-        bestIdx = j;
+      if (diff >= 0 && diff <= 30 * 86_400_000) {
+        const exactAmtBonus = Math.abs(rec.amount - rf.amount) <= 0.01 ? 0 : 1_000_000_000;
+        const score = exactAmtBonus + diff;
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = j;
+        }
       }
     }
     if (bestIdx >= 0) {

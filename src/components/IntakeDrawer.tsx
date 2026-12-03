@@ -117,7 +117,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
       onImportBatch(batches);
       if (errors.length === 0) onClose();
     } catch {
-      setImportFeedback('读取文件失败，请确认上传的是未加密的微信 .xlsx / .xls 或支付宝 .csv 账单文件。');
+      setImportFeedback('读取文件失败，请确认上传的是未加密的微信 .xlsx 或支付宝 .csv 账单文件。');
     } finally {
       setParsing(false);
     }
@@ -390,7 +390,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                   ref={fileInputRef}
                   type="file"
                   multiple
-                  accept=".xlsx,.xls,.csv,.tsv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                  accept=".xlsx,.csv,.tsv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   onChange={handleFileChange}
                   className="sr-only"
                   id="bill-csv-upload"

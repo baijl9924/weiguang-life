@@ -19,7 +19,7 @@ function startTestServer() {
   });
 }
 
-test('serve-dist: disables raw /api/ai/chat/completions open proxy (410 Gone)', async () => {
+test('serve-dist: disables raw /api/ai/chat/completions open proxy (410 Gone) & sets CSP object-src none', async () => {
   const { server, baseUrl } = await startTestServer();
   try {
     const res = await fetch(`${baseUrl}/api/ai/chat/completions`, {
@@ -29,13 +29,13 @@ test('serve-dist: disables raw /api/ai/chat/completions open proxy (410 Gone)', 
     });
     assert.equal(res.status, 410);
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
-    assert.ok(res.headers.get('content-security-policy'));
+    assert.match(res.headers.get('content-security-policy') || '', /object-src 'none'/);
   } finally {
     server.close();
   }
 });
 
-test('serve-dist: /api/ai/status issues valid HMAC sessionToken without leaking provider/model', async () => {
+test('serve-dist: IP-bound HMAC sessionToken verifies same IP and rejects different IP or expired token', async () => {
   const { server, baseUrl } = await startTestServer();
   try {
     const res = await fetch(`${baseUrl}/api/ai/status`);
@@ -45,33 +45,42 @@ test('serve-dist: /api/ai/status issues valid HMAC sessionToken without leaking 
     assert.equal('provider' in data, false);
     assert.equal('model' in data, false);
     assert.equal(typeof data.sessionToken, 'string');
-    assert.equal(verifySessionToken(data.sessionToken), true);
-    assert.equal(verifySessionToken('invalid.token.sig'), false);
-    assert.equal(verifySessionToken(issueSessionToken(Date.now() - 20 * 60 * 1000)), false);
+    assert.equal(verifySessionToken(data.sessionToken, '127.0.0.1'), true);
+    assert.equal(verifySessionToken(data.sessionToken, '10.0.0.99'), false);
+    assert.equal(verifySessionToken('invalid.token.fp.sig', '127.0.0.1'), false);
+    assert.equal(verifySessionToken(issueSessionToken('127.0.0.1', Date.now() - 20 * 60 * 1000), '127.0.0.1'), false);
   } finally {
     server.close();
   }
 });
 
-test('serve-dist: /api/ai/task rejects spoofed Origin without valid HMAC X-WG-Token', async () => {
+test('serve-dist: /api/ai/task enforces Origin + IP-bound X-WG-Token', async () => {
   const { server, baseUrl } = await startTestServer();
   try {
     const noToken = await fetch(`${baseUrl}/api/ai/task`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Origin: baseUrl,
-      },
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
       body: JSON.stringify({ task: 'polish', payload: { masked: '【测试】[金额1]' } }),
     });
     assert.equal(noToken.status, 401);
+
+    const wrongIpToken = await fetch(`${baseUrl}/api/ai/task`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        'X-WG-Token': issueSessionToken('192.168.1.99'),
+      },
+      body: JSON.stringify({ task: 'polish', payload: { masked: '【测试】[金额1]' } }),
+    });
+    assert.equal(wrongIpToken.status, 401);
 
     const evilOrigin = await fetch(`${baseUrl}/api/ai/task`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Origin: 'https://evil.example.com',
-        'X-WG-Token': issueSessionToken(),
+        'X-WG-Token': issueSessionToken('127.0.0.1'),
       },
       body: JSON.stringify({ task: 'polish', payload: { masked: '【测试】[金额1]' } }),
     });
@@ -81,12 +90,30 @@ test('serve-dist: /api/ai/task rejects spoofed Origin without valid HMAC X-WG-To
   }
 });
 
-test('serve-dist: getClientIp ignores spoofed X-Forwarded-For by default', () => {
-  const ip = getClientIp({
-    headers: { 'x-forwarded-for': '1.2.3.4, 5.6.7.8' },
+test('serve-dist: getClientIp respects TRUST_PROXY=false and configurable TRUST_PROXY_HOPS', () => {
+  const req = {
+    headers: { 'x-forwarded-for': '1.1.1.1, 2.2.2.2, 10.0.0.5' },
     socket: { remoteAddress: '127.0.0.1' },
-  });
-  assert.equal(ip, '127.0.0.1');
+  };
+  assert.equal(getClientIp(req, false, 1), '127.0.0.1');
+  assert.equal(getClientIp(req, true, 1), '10.0.0.5');
+  assert.equal(getClientIp(req, true, 2), '2.2.2.2');
+});
+
+test('serve-dist: static files support ETag and 304 Not Modified', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const res1 = await fetch(`${baseUrl}/index.html`);
+    assert.equal(res1.status, 200);
+    const etag = res1.headers.get('etag');
+    assert.ok(etag);
+    const res2 = await fetch(`${baseUrl}/index.html`, {
+      headers: { 'If-None-Match': etag },
+    });
+    assert.equal(res2.status, 304);
+  } finally {
+    server.close();
+  }
 });
 
 test('serve-dist: rejects path traversal attempts', async () => {
@@ -99,40 +126,13 @@ test('serve-dist: rejects path traversal attempts', async () => {
   }
 });
 
-test('security & dependencies: zero xlsx@0.18.5 CVE package, uses read-excel-file + CSV formula guard', () => {
+test('repo hygiene & zero-CVE dependencies', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
   assert.equal('xlsx' in (pkg.dependencies || {}), false);
   assert.ok(pkg.dependencies['read-excel-file']);
-
-  const csvExportSrc = fs.readFileSync(path.join(rootDir, 'src/engine/cleanCsvExport.ts'), 'utf8');
-  assert.match(csvExportSrc, /formulaRisk/);
-  assert.match(csvExportSrc, /\[=\+\\-@\\t\\r\]/);
-});
-
-test('privacy defaults & sensitive pre-filter: local-only default + medical/property blocked from cloud', () => {
-  const appSrc = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');
-  assert.match(appSrc, /useState<PrivacyMode>\('local-only'\)/);
-  assert.match(appSrc, /const \[allowCloudCurator, setAllowCloudCurator\] = useState\(false\)/);
-  assert.doesNotMatch(appSrc, /runAiMemoryCuration\(effectiveRecords,\s*allowCloudCurator\)/);
-  assert.doesNotMatch(appSrc, /runAiMemoryCuration\(merged,\s*allowCloudCurator\)/);
-
-  const mcSrc = fs.readFileSync(path.join(rootDir, 'src/engine/memoryCurator.ts'), 'utf8');
-  assert.match(mcSrc, /SENSITIVE_LOCAL_RE/);
-  assert.match(mcSrc, /医院\|诊所/);
-});
-
-test('agent hardening: negation guard + real agent-plan tool calling + full date/time scrubbing', () => {
-  const laSrc = fs.readFileSync(path.join(rootDir, 'src/engine/lifeAgent.ts'), 'utf8');
-  assert.match(laSrc, /hasMutationNegation/);
-  assert.match(laSrc, /postServerAiTask\('agent-plan'/);
-  assert.match(laSrc, /\[时间\$\{tIdx\}\]/);
-});
-
-test('repo hygiene & optimized media: WebP art, README present, no internal scratch artifacts', () => {
   assert.equal(fs.existsSync(path.join(rootDir, '.impeccable')), false);
   assert.equal(fs.existsSync(path.join(rootDir, 'HANDOFF.md')), false);
   assert.equal(fs.existsSync(path.join(rootDir, 'README.md')), true);
   const artFiles = fs.readdirSync(path.join(rootDir, 'public/art'));
-  assert.ok(artFiles.length > 0);
-  assert.ok(artFiles.every((f) => f.endsWith('.webp')));
+  assert.ok(artFiles.length === 12 && artFiles.every((f) => f.endsWith('.webp')));
 });

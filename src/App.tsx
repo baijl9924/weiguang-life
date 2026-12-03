@@ -1,0 +1,1612 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import type {
+  BillExplorerFilter,
+  BillRecord,
+  GlimmerNote,
+  MemoryCurationReport,
+  PrivacyMode,
+  SamplePersonaId,
+  SeasonId,
+} from './types';
+import {
+  getSampleRecords,
+  getSeasonFromDate,
+  normalizeMerchant,
+  SAMPLE_PERSONAS,
+} from './data/sampleLedger';
+import { analyzeLifeLedger } from './engine/lifeAnalyzer';
+import { mergeBillSources } from './engine/csvParser';
+import { triggerCleanCsvDownload } from './engine/cleanCsvExport';
+import {
+  checkServerAiStatus,
+  parseNaturalQuickInput,
+  requestGentleRefinement,
+} from './engine/aiCompanion';
+import {
+  curateMemoriesLocally,
+  curateMemoriesWithCloudAi,
+} from './engine/memoryCurator';
+import {
+  buildSubscriptionIcsContent,
+  triggerIcsDownload,
+  triggerMarkdownReportDownload,
+  type AgentMutationCallbacks,
+} from './engine/lifeAgent';
+import type { PosterFinishId } from './engine/receiptCanvas';
+import {
+  cinemaAudio,
+  SCENE_SOUNDTRACKS,
+  type SceneTrackMeta,
+} from './engine/cinemaAudio';
+import {
+  resolveStageTxKind,
+  STAGE_SCENE_VARIANTS,
+  STAGE_TX_META,
+  STAGE_TX_MODES,
+  type StageTxCustom,
+  type StageTxKind,
+  type StageTxMode,
+} from './engine/stageTransitions';
+import {
+  computeCinemaSchedule,
+  getSubStepStartOffset,
+  resolveSubStepIndex,
+  type CareChapterId,
+  type HelperTabId,
+  type JourneyChapterId,
+} from './engine/cinemaTimeline';
+import {
+  CINEMA_SCENES,
+  CinemaChrome,
+  MIDNIGHT_CARE_AMBIENT_BG,
+} from './components/CinemaChrome';
+import { CinemaScenes } from './components/CinemaScenes';
+import { CinemaInterlude } from './components/CinemaInterlude';
+import { AgentCopilotPanel } from './components/AgentCopilotPanel';
+import { type ParticleTheme } from './components/CinemaParticles';
+import { SeasonLedgerSheet } from './components/SeasonLedgerSheet';
+import { BillExplorerSheet } from './components/BillExplorerSheet';
+import { IntakeDrawer } from './components/IntakeDrawer';
+import {
+  MOOD_LINE_OPTIONS,
+  ReportDevelopingOverlay,
+} from './components/ReportDevelopingOverlay';
+import { MemoryCuratorModal } from './components/MemoryCuratorModal';
+
+const STORAGE_KEY = 'weiguang_life_state_v3';
+
+interface ActiveStageTransition extends StageTxCustom {
+  gen: number;
+}
+
+interface PersistedUserState {
+  samplePersona?: SamplePersonaId;
+  glimmers?: GlimmerNote[];
+  customQuietNotes?: Record<string, string>;
+  markedSubs?: Record<string, boolean>;
+  customFilmTitle?: string | null;
+}
+
+const VALID_PERSONAS: SamplePersonaId[] = ['worker', 'saver', 'wanderer', 'creator', 'family'];
+
+function loadPersistedState(): PersistedUserState {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PersistedUserState;
+    if (parsed.samplePersona && !VALID_PERSONAS.includes(parsed.samplePersona)) {
+      parsed.samplePersona = 'worker';
+    }
+    return parsed;
+  } catch {
+    return {};
+  }
+}
+
+const PRELOAD_ART_URLS = [
+  './art/prologue-panorama.jpg',
+  './art/season-spring.jpg',
+  './art/season-summer.jpg',
+  './art/season-autumn.jpg',
+  './art/season-winter.jpg',
+  './art/care-cafe-scene.jpg',
+  './art/care-midnight-scene.jpg',
+  './art/journey-wander-scene.jpg',
+  './art/first-times-hero.jpg',
+  './art/reunion-shop-scene.jpg',
+  './art/highlight-treat-scene.jpg',
+  './art/desk-receipt-bg.jpg',
+];
+
+function getParticleTheme(
+  sceneIndex: number,
+  season: SeasonId,
+  journeyChapter: JourneyChapterId
+): ParticleTheme {
+  if (sceneIndex === 1) {
+    if (season === 'spring') return 'sakura';
+    if (season === 'summer') return 'fireflies';
+    if (season === 'autumn') return 'leaves';
+    return 'snow';
+  }
+  if (sceneIndex === 3) {
+    if (journeyChapter === 'firsts') return 'fireworks';
+    if (journeyChapter === 'reunions') return 'rain';
+    return 'starlight';
+  }
+  if (sceneIndex === 4) return 'fireflies';
+  if (sceneIndex === 5) return 'leaves';
+  if (sceneIndex === 7) return 'starlight';
+  return 'dust';
+}
+
+export default function App() {
+  const initialSaved = useMemo(() => loadPersistedState(), []);
+  const [sceneIndex, setSceneIndex] = useState(0);
+  const [txMode, setTxMode] = useState<StageTxMode>('auto');
+  const [txSpec, setTxSpec] = useState<ActiveStageTransition>({
+    kind: 'portal',
+    dir: 1,
+    reduced: false,
+    gen: 0,
+  });
+  const [activeTxKind, setActiveTxKind] = useState<StageTxKind | 'idle'>('idle');
+  const [activeSeason, setActiveSeason] = useState<SeasonId>('spring');
+  const [activeCareChapter, setActiveCareChapter] = useState<CareChapterId>('favorite');
+  const [activeJourneyChapter, setActiveJourneyChapter] = useState<JourneyChapterId>('wander');
+  const [samplePersona, setSamplePersona] = useState<SamplePersonaId>(
+    initialSaved.samplePersona || 'worker'
+  );
+
+  // Dual-source bill storage (supports simultaneous WeChat + Alipay merge & dedupe!)
+  const [wechatRecords, setWechatRecords] = useState<BillRecord[]>([]);
+  const [alipayRecords, setAlipayRecords] = useState<BillRecord[]>([]);
+  const [manualRecords, setManualRecords] = useState<BillRecord[]>([]);
+  const [recordOverrides, setRecordOverrides] = useState<
+    Record<string, { manualFirst?: boolean; userNote?: string }>
+  >({});
+
+  const [glimmers, setGlimmers] = useState<GlimmerNote[]>(initialSaved.glimmers || []);
+  const [customQuietNotes, setCustomQuietNotes] = useState<Record<string, string>>(
+    initialSaved.customQuietNotes || {}
+  );
+  const [markedSubs, setMarkedSubs] = useState<Record<string, boolean>>(
+    initialSaved.markedSubs || {}
+  );
+  const [customFilmTitle, setCustomFilmTitle] = useState<string | null>(
+    initialSaved.customFilmTitle ?? null
+  );
+
+  // Agent Companion, Bill Explorer & Finale state
+  const [agentDesktopOpen, setAgentDesktopOpen] = useState(true);
+  const [agentMobileOpen, setAgentMobileOpen] = useState(false);
+  const [billExplorerOpen, setBillExplorerOpen] = useState(false);
+  const [billExplorerFilter, setBillExplorerFilter] = useState<BillExplorerFilter | null>(null);
+  const [posterFinish, setPosterFinish] = useState<PosterFinishId>('paper');
+  const [finaleRevealed, setFinaleRevealed] = useState(false);
+
+  // Playback, non-uniform 7-act director timeline & non-blocking bottom whisper ribbon
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<1 | 1.4>(1);
+  const [autoSubIndex, setAutoSubIndex] = useState(0);
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const [activeCareTab, setActiveCareTab] = useState<HelperTabId>('subs');
+  const [interludeTarget, setInterludeTarget] = useState<number | null>(null);
+  const [interludePhase, setInterludePhase] = useState<'hidden' | 'showing' | 'fading'>('hidden');
+  const [soundOn, setSoundOn] = useState(false);
+
+  // Privacy & optional anonymized AI summary
+  const [privacyMode, setPrivacyMode] = useState<PrivacyMode>('local-only');
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiModel, setAiModel] = useState<string | undefined>(undefined);
+  const [aiWhisper, setAiWhisper] = useState<string | null>(null);
+  const [aiCareNote, setAiCareNote] = useState<string | undefined>(undefined);
+  const [aiLoading, setAiLoading] = useState(false);
+
+  // Overlays, Darkroom Developing Ceremony, Cloud AI Curator & input lock
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'glimmer' | 'import' | 'privacy'>('import');
+  const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
+  const [developingOpen, setDevelopingOpen] = useState(false);
+  const [curatorModalOpen, setCuratorModalOpen] = useState(false);
+  const [allowCloudCurator, setAllowCloudCurator] = useState(true);
+  const [curatingAi, setCuratingAi] = useState(false);
+  const [cloudCurationReport, setCloudCurationReport] = useState<MemoryCurationReport | null>(null);
+  const [restoredMerchants, setRestoredMerchants] = useState<Record<string, boolean>>({});
+  const [chosenMoodLine, setChosenMoodLine] = useState<string>(MOOD_LINE_OPTIONS[0]);
+  const [isEditingText, setIsEditingText] = useState(false);
+  const curationGenRef = useRef(0);
+
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastOpen, setToastOpen] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+  const sceneIndexRef = useRef(0);
+  const stageTxTimerRef = useRef<number | null>(null);
+  const stageTxGenRef = useRef(0);
+  const activeLayerRef = useRef<HTMLDivElement | null>(null);
+  const wheelLockRef = useRef(0);
+  const wheelAccumRef = useRef(0);
+  const wheelLastEventRef = useRef(0);
+  const touchStartYRef = useRef<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const touchAxisRef = useRef<'x' | 'y' | null>(null);
+  const touchDeltaYRef = useRef(0);
+  const touchScrollableRef = useRef<HTMLElement | null>(null);
+  const touchHorizScrollRef = useRef<HTMLElement | null>(null);
+  const touchDraggingRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const activeBarRef = useRef<HTMLSpanElement | null>(null);
+  const parallaxRafRef = useRef<number | null>(null);
+  const pendingParallaxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const sceneElapsedRef = useRef(0);
+  const lastTickRef = useRef<number | null>(null);
+  const autoSubIndexRef = useRef(0);
+  const interludeTimersRef = useRef<number[]>([]);
+  const interludeTargetRef = useRef<number | null>(null);
+
+  const totalScenes = CINEMA_SCENES.length;
+  const interactionLocked =
+    drawerOpen ||
+    ledgerSheetOpen ||
+    billExplorerOpen ||
+    agentMobileOpen ||
+    developingOpen ||
+    curatorModalOpen ||
+    isEditingText;
+
+  const hasImportedReal = wechatRecords.length > 0 || alipayRecords.length > 0;
+  const isSample = !hasImportedReal;
+
+  const sourceLabel = useMemo(() => {
+    if (isSample) {
+      const pMeta = SAMPLE_PERSONAS.find((p) => p.id === samplePersona);
+      return pMeta ? `样本 · ${pMeta.label}` : '2026 示例样本';
+    }
+    if (wechatRecords.length > 0 && alipayRecords.length > 0) return '微信+支付宝双账单';
+    if (wechatRecords.length > 0) return '我的微信本地账单';
+    return '我的支付宝本地账单';
+  }, [isSample, samplePersona, wechatRecords.length, alipayRecords.length]);
+
+  const effectiveRecords = useMemo(() => {
+    const base = isSample
+      ? mergeBillSources([getSampleRecords(samplePersona), manualRecords]).records
+      : mergeBillSources([wechatRecords, alipayRecords, manualRecords]).records;
+    if (Object.keys(recordOverrides).length === 0) return base;
+    return base.map((r) => {
+      const ov = recordOverrides[r.id];
+      return ov ? { ...r, ...ov } : r;
+    });
+  }, [isSample, samplePersona, wechatRecords, alipayRecords, manualRecords, recordOverrides]);
+
+  useEffect(() => {
+    try {
+      const payload: PersistedUserState = {
+        samplePersona,
+        glimmers,
+        customQuietNotes,
+        markedSubs,
+        customFilmTitle,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors in private browsing
+    }
+  }, [samplePersona, glimmers, customQuietNotes, markedSubs, customFilmTitle]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setToastOpen(true);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastOpen(false);
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    checkServerAiStatus().then((st) => {
+      setAiAvailable(st.configured);
+      setAiModel(st.model);
+    });
+    const preloadTimer = window.setTimeout(() => {
+      PRELOAD_ART_URLS.forEach((url) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {});
+        }
+      });
+    }, 350);
+    return () => {
+      window.clearTimeout(preloadTimer);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (stageTxTimerRef.current) window.clearTimeout(stageTxTimerRef.current);
+      if (parallaxRafRef.current) cancelAnimationFrame(parallaxRafRef.current);
+      interludeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      interludeTimersRef.current = [];
+      cinemaAudio.stop();
+    };
+  }, []);
+
+  const localCurationReport = useMemo(
+    () => curateMemoriesLocally(effectiveRecords),
+    [effectiveRecords]
+  );
+
+  const activeCurationReport = cloudCurationReport ?? localCurationReport;
+
+  const excludedMerchantSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of activeCurationReport.excluded) {
+      if (!restoredMerchants[item.merchant]) {
+        set.add(item.merchant);
+      }
+    }
+    return set;
+  }, [activeCurationReport, restoredMerchants]);
+
+  const analysis = useMemo(
+    () =>
+      analyzeLifeLedger(effectiveRecords, glimmers, customQuietNotes, {
+        sourceLabel,
+        isSample,
+        excludedMerchants: excludedMerchantSet,
+      }),
+    [effectiveRecords, glimmers, customQuietNotes, sourceLabel, isSample, excludedMerchantSet]
+  );
+
+  const runAiMemoryCuration = useCallback(
+    async (recordsToCurate: BillRecord[], useCloud: boolean) => {
+      curationGenRef.current += 1;
+      const gen = curationGenRef.current;
+      if (!useCloud) {
+        setCuratingAi(false);
+        setCloudCurationReport(null);
+        return;
+      }
+      setCuratingAi(true);
+      try {
+        const report = await curateMemoriesWithCloudAi(recordsToCurate, { allowCloudAi: true });
+        if (curationGenRef.current === gen) {
+          setCloudCurationReport(report);
+        }
+      } finally {
+        if (curationGenRef.current === gen) {
+          setCuratingAi(false);
+        }
+      }
+    },
+    []
+  );
+
+  const schedule = useMemo(() => computeCinemaSchedule(analysis), [analysis]);
+  const barWeights = useMemo(() => schedule.scenes.map((s) => s.barWeight), [schedule]);
+
+  useEffect(() => {
+    setActiveCareTab(schedule.helperTabs[0] ?? 'habits');
+  }, [schedule.helperTabs]);
+
+  const clearInterludeTimers = useCallback(() => {
+    interludeTimersRef.current.forEach((id) => window.clearTimeout(id));
+    interludeTimersRef.current = [];
+  }, []);
+
+  const commitScene = useCallback(
+    (clamped: number, playAudio: boolean) => {
+      const prev = sceneIndexRef.current;
+      sceneIndexRef.current = clamped;
+      sceneElapsedRef.current = 0;
+      lastTickRef.current = null;
+      autoSubIndexRef.current = 0;
+      if (activeBarRef.current) activeBarRef.current.style.transform = 'scaleX(0)';
+      setAutoSubIndex(0);
+      setHoverPaused(false);
+      if (clamped === 1) setActiveSeason(schedule.seasonReel[0] ?? 'spring');
+      if (clamped === 2) setActiveCareChapter(schedule.careChapters[0] ?? 'favorite');
+      if (clamped === 3) setActiveJourneyChapter(schedule.journeyChapters[0] ?? 'wander');
+      if (clamped === 6) setActiveCareTab(schedule.helperTabs[0] ?? 'habits');
+
+      if (prev !== clamped && playAudio) {
+        cinemaAudio.setSceneMood(clamped);
+        cinemaAudio.playSceneChime();
+      }
+      setSceneIndex(clamped);
+      if (clamped === totalScenes - 1) setAutoPlay(false);
+    },
+    [
+      schedule.seasonReel,
+      schedule.careChapters,
+      schedule.journeyChapters,
+      schedule.helperTabs,
+      totalScenes,
+    ]
+  );
+
+  const triggerSceneTransition = useCallback(
+    (nextIdx: number, showSilhouetteRibbon: boolean) => {
+      const clamped = Math.max(0, Math.min(totalScenes - 1, nextIdx));
+      const prev = sceneIndexRef.current;
+      if (clamped === prev) return;
+
+      clearInterludeTimers();
+
+      if (activeLayerRef.current) {
+        activeLayerRef.current.style.transform = '';
+      }
+
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (stageTxTimerRef.current) {
+        window.clearTimeout(stageTxTimerRef.current);
+        stageTxTimerRef.current = null;
+      }
+
+      const kind = resolveStageTxKind(prev, clamped, txMode);
+      const dir: 1 | -1 = clamped > prev ? 1 : -1;
+      stageTxGenRef.current += 1;
+      const gen = stageTxGenRef.current;
+      setTxSpec({ kind, dir, reduced, gen });
+      setActiveTxKind(reduced ? 'idle' : kind);
+      if (!reduced) {
+        stageTxTimerRef.current = window.setTimeout(() => {
+          if (stageTxGenRef.current === gen) {
+            setActiveTxKind('idle');
+          }
+          stageTxTimerRef.current = null;
+        }, 900);
+      }
+
+      commitScene(clamped, true);
+
+      const shouldShowRibbon = showSilhouetteRibbon && clamped > 0 && !reduced;
+      if (!shouldShowRibbon) {
+        interludeTargetRef.current = null;
+        setInterludeTarget(null);
+        setInterludePhase('hidden');
+        return;
+      }
+
+      interludeTargetRef.current = clamped;
+      setInterludeTarget(clamped);
+      setInterludePhase('showing');
+
+      const tHide = window.setTimeout(() => {
+        interludeTargetRef.current = null;
+        setInterludeTarget(null);
+        setInterludePhase('hidden');
+      }, 1360);
+
+      interludeTimersRef.current = [tHide];
+    },
+    [totalScenes, txMode, clearInterludeTimers, commitScene]
+  );
+
+  const skipInterlude = useCallback(() => {
+    clearInterludeTimers();
+    interludeTargetRef.current = null;
+    setInterludeTarget(null);
+    setInterludePhase('hidden');
+  }, [clearInterludeTimers]);
+
+  const goToScene = useCallback(
+    (nextIdx: number) => {
+      triggerSceneTransition(nextIdx, false);
+    },
+    [triggerSceneTransition]
+  );
+
+  const goNext = useCallback(() => {
+    if (sceneIndexRef.current >= totalScenes - 1) return;
+    triggerSceneTransition(sceneIndexRef.current + 1, false);
+  }, [totalScenes, triggerSceneTransition]);
+
+  const goPrev = useCallback(() => {
+    if (sceneIndexRef.current <= 0) return;
+    triggerSceneTransition(sceneIndexRef.current - 1, false);
+  }, [triggerSceneTransition]);
+
+  // Director-Cut 8-Act Non-Uniform Auto-Play Clock
+  useEffect(() => {
+    if (!autoPlay || interactionLocked || hoverPaused || sceneIndex >= totalScenes - 1) {
+      lastTickRef.current = null;
+      return;
+    }
+
+    const spec = schedule.scenes[sceneIndex];
+    if (!spec) return;
+
+    let rafId = 0;
+    lastTickRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(800, Math.max(0, now - (lastTickRef.current ?? now)));
+      lastTickRef.current = now;
+      sceneElapsedRef.current += dt * playbackRate;
+
+      const ratio = Math.min(1, sceneElapsedRef.current / spec.totalMs);
+      if (activeBarRef.current) {
+        activeBarRef.current.style.transform = `scaleX(${ratio})`;
+      }
+
+      const nextSub = resolveSubStepIndex(sceneElapsedRef.current, spec.subDurations);
+      if (nextSub !== autoSubIndexRef.current) {
+        autoSubIndexRef.current = nextSub;
+        setAutoSubIndex(nextSub);
+        if (sceneIndex === 1) {
+          setActiveSeason(schedule.seasonReel[nextSub] ?? 'spring');
+        } else if (sceneIndex === 2) {
+          setActiveCareChapter(schedule.careChapters[nextSub] ?? 'favorite');
+        } else if (sceneIndex === 3) {
+          setActiveJourneyChapter(schedule.journeyChapters[nextSub] ?? 'wander');
+        } else if (sceneIndex === 6) {
+          setActiveCareTab(schedule.helperTabs[nextSub] ?? 'habits');
+        }
+      }
+
+      if (sceneElapsedRef.current >= spec.totalMs) {
+        triggerSceneTransition(sceneIndex + 1, true);
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      lastTickRef.current = null;
+    };
+  }, [
+    autoPlay,
+    playbackRate,
+    interactionLocked,
+    hoverPaused,
+    sceneIndex,
+    totalScenes,
+    schedule,
+    triggerSceneTransition,
+  ]);
+
+  const handleSeekSubStep = useCallback(
+    (subIdx: number) => {
+      const spec = schedule.scenes[sceneIndex];
+      if (!spec || spec.subDurations.length <= 1) return;
+      const clampedSub = Math.max(0, Math.min(spec.subDurations.length - 1, subIdx));
+      const offset = getSubStepStartOffset(clampedSub, spec.subDurations);
+      sceneElapsedRef.current = offset + 16;
+      lastTickRef.current = performance.now();
+      autoSubIndexRef.current = clampedSub;
+      setAutoSubIndex(clampedSub);
+      const ratio = Math.min(1, sceneElapsedRef.current / spec.totalMs);
+      if (activeBarRef.current) {
+        activeBarRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    },
+    [schedule, sceneIndex]
+  );
+
+  const handleSelectSeason = useCallback(
+    (sid: SeasonId) => {
+      setActiveSeason(sid);
+      if (sceneIndex === 1 && autoPlay) {
+        const idx = schedule.seasonReel.indexOf(sid);
+        if (idx >= 0) handleSeekSubStep(idx);
+      }
+    },
+    [sceneIndex, autoPlay, schedule.seasonReel, handleSeekSubStep]
+  );
+
+  const handleSelectCareChapter = useCallback(
+    (ch: CareChapterId) => {
+      setActiveCareChapter(ch);
+      if (sceneIndex === 2 && autoPlay) {
+        const idx = schedule.careChapters.indexOf(ch);
+        if (idx >= 0) handleSeekSubStep(idx);
+      }
+    },
+    [sceneIndex, autoPlay, schedule.careChapters, handleSeekSubStep]
+  );
+
+  const handleSelectJourneyChapter = useCallback(
+    (ch: JourneyChapterId) => {
+      setActiveJourneyChapter(ch);
+      if (sceneIndex === 3 && autoPlay) {
+        const idx = schedule.journeyChapters.indexOf(ch);
+        if (idx >= 0) handleSeekSubStep(idx);
+      }
+    },
+    [sceneIndex, autoPlay, schedule.journeyChapters, handleSeekSubStep]
+  );
+
+  const handleSelectCareTab = useCallback(
+    (tab: HelperTabId) => {
+      setActiveCareTab(tab);
+      if (sceneIndex === 6 && autoPlay) {
+        const idx = schedule.helperTabs.indexOf(tab);
+        if (idx >= 0) {
+          handleSeekSubStep(idx);
+        } else {
+          setAutoPlay(false);
+        }
+      }
+    },
+    [sceneIndex, autoPlay, schedule.helperTabs, handleSeekSubStep]
+  );
+
+  // Keyboard navigation (Arrow keys / Space)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (interactionLocked) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        goNext();
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goPrev();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        if (sceneIndex < totalScenes - 1) setAutoPlay((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [interactionLocked, goNext, goPrev, sceneIndex, totalScenes]);
+
+  // Smooth delta-accumulating wheel & live tactile rubber-band touch navigation
+  const handleWheel = useCallback(
+    (e: React.WheelEvent) => {
+      if (interactionLocked || Math.abs(e.deltaY) < 1) return;
+      const scrollable = (e.target as HTMLElement | null)?.closest?.(
+        '[data-scrollable-scene="true"]'
+      ) as HTMLElement | null;
+      if (scrollable && scrollable.scrollHeight > scrollable.clientHeight + 4) {
+        const atTop = scrollable.scrollTop <= 2;
+        const atBottom =
+          scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 2;
+        if ((e.deltaY > 0 && !atBottom) || (e.deltaY < 0 && !atTop)) {
+          wheelAccumRef.current = 0;
+          return;
+        }
+      }
+
+      const now = performance.now();
+      if (now - wheelLockRef.current < 580) {
+        wheelAccumRef.current = 0;
+        return;
+      }
+
+      if (
+        now - wheelLastEventRef.current > 160 ||
+        (wheelAccumRef.current !== 0 && Math.sign(e.deltaY) !== Math.sign(wheelAccumRef.current))
+      ) {
+        wheelAccumRef.current = 0;
+      }
+      wheelLastEventRef.current = now;
+      wheelAccumRef.current += e.deltaY;
+
+      if (Math.abs(wheelAccumRef.current) < 42) return;
+
+      const dir = wheelAccumRef.current > 0 ? 1 : -1;
+      wheelAccumRef.current = 0;
+      wheelLockRef.current = now;
+      if (dir > 0) goNext();
+      else goPrev();
+    },
+    [interactionLocked, goNext, goPrev]
+  );
+
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent) => {
+      if (interactionLocked || e.touches.length !== 1) return;
+      touchStartYRef.current = e.touches[0].clientY;
+      touchStartXRef.current = e.touches[0].clientX;
+      touchAxisRef.current = null;
+      touchDeltaYRef.current = 0;
+      touchDraggingRef.current = false;
+      const targetEl = e.target as HTMLElement | null;
+      const scrollable = targetEl?.closest?.(
+        '[data-scrollable-scene="true"]'
+      ) as HTMLElement | null;
+      touchScrollableRef.current =
+        scrollable && scrollable.scrollHeight > scrollable.clientHeight + 4 ? scrollable : null;
+
+      // Detect horizontally scrollable children (e.g., pill carousels) so horizontal swipe never fights them
+      let horiz: HTMLElement | null = null;
+      let cur = targetEl;
+      while (cur && cur !== rootRef.current) {
+        if (cur.scrollWidth > cur.clientWidth + 6) {
+          const ovx = window.getComputedStyle(cur).overflowX;
+          if (ovx === 'auto' || ovx === 'scroll') {
+            horiz = cur;
+            break;
+          }
+        }
+        cur = cur.parentElement;
+      }
+      touchHorizScrollRef.current = horiz;
+    },
+    [interactionLocked]
+  );
+
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent) => {
+      if (interactionLocked || touchStartYRef.current === null || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - touchStartYRef.current;
+      const dx = e.touches[0].clientX - (touchStartXRef.current ?? e.touches[0].clientX);
+
+      // Lock gesture axis smoothly on first deliberate drag (> 8px)
+      if (!touchAxisRef.current) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        touchAxisRef.current = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y';
+      }
+
+      const idx = sceneIndexRef.current;
+
+      if (touchAxisRef.current === 'x') {
+        if (touchHorizScrollRef.current) return;
+        touchDraggingRef.current = true;
+        const atEdge = (idx === 0 && dx > 0) || (idx === totalScenes - 1 && dx < 0);
+        const dampedX = Math.max(-56, Math.min(56, atEdge ? dx * 0.16 : dx * 0.34));
+        if (activeLayerRef.current && activeTxKind === 'idle') {
+          activeLayerRef.current.style.transform = `translate3d(${dampedX.toFixed(1)}px, 0, 0)`;
+        }
+        return;
+      }
+
+      const sc = touchScrollableRef.current;
+      if (sc) {
+        const atTop = sc.scrollTop <= 2;
+        const atBottom = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
+        if ((dy < 0 && !atBottom) || (dy > 0 && !atTop)) return;
+      }
+
+      touchDraggingRef.current = true;
+      touchDeltaYRef.current = dy;
+
+      const atEdge = (idx === 0 && dy > 0) || (idx === totalScenes - 1 && dy < 0);
+      const damped = Math.max(-52, Math.min(52, atEdge ? dy * 0.16 : dy * 0.34));
+      if (activeLayerRef.current && activeTxKind === 'idle') {
+        activeLayerRef.current.style.transform = `translate3d(0, ${damped.toFixed(1)}px, 0)`;
+      }
+    },
+    [interactionLocked, totalScenes, activeTxKind]
+  );
+
+  const handleTouchEnd = useCallback(
+    (e: React.TouchEvent) => {
+      if (interactionLocked || touchStartYRef.current === null) return;
+      const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
+      const endX = e.changedTouches[0]?.clientX ?? (touchStartXRef.current ?? 0);
+      const dy = endY - touchStartYRef.current;
+      const dx = endX - (touchStartXRef.current ?? endX);
+      const axis = touchAxisRef.current;
+      const sc = touchScrollableRef.current;
+      const hsc = touchHorizScrollRef.current;
+
+      touchStartYRef.current = null;
+      touchStartXRef.current = null;
+      touchAxisRef.current = null;
+      touchDeltaYRef.current = 0;
+      touchDraggingRef.current = false;
+      touchScrollableRef.current = null;
+      touchHorizScrollRef.current = null;
+
+      if (activeLayerRef.current) {
+        activeLayerRef.current.style.transform = '';
+      }
+
+      if (axis === 'x' && !hsc) {
+        if (dx < -44 && sceneIndexRef.current < totalScenes - 1) {
+          goNext();
+          return;
+        }
+        if (dx > 44 && sceneIndexRef.current > 0) {
+          goPrev();
+        }
+        return;
+      }
+
+      const canSwitch =
+        !sc || (dy < 0 ? sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2 : sc.scrollTop <= 2);
+      if (canSwitch && dy < -44 && sceneIndexRef.current < totalScenes - 1) {
+        goNext();
+        return;
+      }
+      if (canSwitch && dy > 44 && sceneIndexRef.current > 0) {
+        goPrev();
+      }
+    },
+    [interactionLocked, totalScenes, goNext, goPrev]
+  );
+
+  const handleCycleTxMode = useCallback(() => {
+    setTxMode((prev) => {
+      const idx = STAGE_TX_MODES.findIndex((m) => m.id === prev);
+      const next = STAGE_TX_MODES[(idx + 1) % STAGE_TX_MODES.length];
+      showToast(next.toast);
+      return next.id;
+    });
+  }, [showToast]);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    pendingParallaxRef.current.x = (e.clientX / window.innerWidth - 0.5) * 2;
+    pendingParallaxRef.current.y = (e.clientY / window.innerHeight - 0.5) * 2;
+    if (parallaxRafRef.current !== null) return;
+    parallaxRafRef.current = requestAnimationFrame(() => {
+      parallaxRafRef.current = null;
+      const el = rootRef.current;
+      if (!el) return;
+      el.style.setProperty('--px', pendingParallaxRef.current.x.toFixed(3));
+      el.style.setProperty('--py', pendingParallaxRef.current.y.toFixed(3));
+    });
+  }, []);
+
+  const currentTrack: SceneTrackMeta = SCENE_SOUNDTRACKS.theme;
+
+  const handleStartScreening = useCallback(() => {
+    const started = cinemaAudio.start();
+    setSoundOn(started);
+    setAutoPlay(false);
+    setDevelopingOpen(true);
+    void runAiMemoryCuration(effectiveRecords, allowCloudCurator);
+  }, [effectiveRecords, allowCloudCurator, runAiMemoryCuration]);
+
+  const handleFinishDeveloping = useCallback(() => {
+    setDevelopingOpen(false);
+    setAutoPlay(true);
+    triggerSceneTransition(1, true);
+  }, [triggerSceneTransition]);
+
+  const handleToggleCloudCurator = useCallback(
+    (allow: boolean) => {
+      setAllowCloudCurator(allow);
+      void runAiMemoryCuration(effectiveRecords, allow);
+      showToast(
+        allow
+          ? '已开启云端 AI 脱敏审片（仅发商户名，不发金额与日期）'
+          : '已切换为纯本地规则审片（零网络外发）'
+      );
+    },
+    [effectiveRecords, runAiMemoryCuration, showToast]
+  );
+
+  const handleToggleRestoreMerchant = useCallback(
+    (merchant: string) => {
+      setRestoredMerchants((prev) => {
+        const nextVal = !prev[merchant];
+        showToast(
+          nextVal
+            ? `已将「${merchant}」放回回忆杀候选`
+            : `已将「${merchant}」再次移出回忆杀`
+        );
+        return { ...prev, [merchant]: nextVal };
+      });
+    },
+    [showToast]
+  );
+
+  const handleRerunCloudCurator = useCallback(() => {
+    setAllowCloudCurator(true);
+    void runAiMemoryCuration(effectiveRecords, true).then(() => {
+      showToast('云端 AI 主编已重新审片完成');
+    });
+  }, [effectiveRecords, runAiMemoryCuration, showToast]);
+
+  const handleToggleSound = useCallback(() => {
+    const on = cinemaAudio.toggle();
+    setSoundOn(on);
+    if (on) {
+      const tr = cinemaAudio.getCurrentTrack();
+      showToast(`♪ 已开启配乐：${tr.titleCn}（全程一首纯音乐）`);
+    } else {
+      showToast('已静音');
+    }
+  }, [showToast]);
+
+  const handleToggleAutoPlay = useCallback(() => {
+    setAutoPlay((prev) => {
+      const next = !prev;
+      if (next) {
+        if (sceneIndex === 1) {
+          const idx = schedule.seasonReel.indexOf(activeSeason);
+          if (idx >= 0) handleSeekSubStep(idx);
+        } else if (sceneIndex === 2) {
+          const idx = schedule.careChapters.indexOf(activeCareChapter);
+          if (idx >= 0) handleSeekSubStep(idx);
+        } else if (sceneIndex === 3) {
+          const idx = schedule.journeyChapters.indexOf(activeJourneyChapter);
+          if (idx >= 0) handleSeekSubStep(idx);
+        } else if (sceneIndex === 6) {
+          const idx = schedule.helperTabs.indexOf(activeCareTab);
+          if (idx >= 0) handleSeekSubStep(idx);
+        }
+      }
+      showToast(next ? '已开启自动连续放映' : '已暂停自动切镜');
+      return next;
+    });
+  }, [
+    sceneIndex,
+    schedule.seasonReel,
+    schedule.careChapters,
+    schedule.journeyChapters,
+    schedule.helperTabs,
+    activeSeason,
+    activeCareChapter,
+    activeJourneyChapter,
+    activeCareTab,
+    handleSeekSubStep,
+    showToast,
+  ]);
+
+  const handleTogglePlaybackRate = useCallback(() => {
+    setPlaybackRate((prev) => {
+      const next = prev === 1 ? 1.4 : 1;
+      showToast(next === 1.4 ? '已切换至 1.4× 轻快放映' : '已恢复 1× 电影节奏');
+      return next;
+    });
+  }, [showToast]);
+
+  const handleOpenDrawer = useCallback((tab: 'glimmer' | 'import' | 'privacy' = 'import') => {
+    setAutoPlay(false);
+    setDrawerTab(tab);
+    setDrawerOpen(true);
+  }, []);
+
+  const handleOpenBillExplorer = useCallback((filter?: BillExplorerFilter) => {
+    setAutoPlay(false);
+    setBillExplorerFilter(filter ?? null);
+    setBillExplorerOpen(true);
+  }, []);
+
+  const handleDownloadCleanCsv = useCallback(
+    (filteredRecords?: BillRecord[]) => {
+      const target = filteredRecords && filteredRecords.length > 0 ? filteredRecords : effectiveRecords;
+      const yearStr = analysis.dateEnd.slice(0, 4) || '2026';
+      const suffix = filteredRecords && filteredRecords.length < effectiveRecords.length ? '-筛选明细' : '-合并清洗账单';
+      triggerCleanCsvDownload(target, `微光慢账-${yearStr}${suffix}.csv`);
+      showToast(`已导出 ${target.length} 笔标准清洗账单 .csv（Excel / WPS 直开零乱码）`);
+    },
+    [effectiveRecords, analysis.dateEnd, showToast]
+  );
+
+  const refreshAiRefinement = useCallback(async () => {
+    if (privacyMode !== 'ai-summary') return;
+    setAiLoading(true);
+    try {
+      const res = await requestGentleRefinement(analysis, privacyMode);
+      setAiWhisper(res.whisper);
+      if (res.careNote) setAiCareNote(res.careNote);
+      showToast('已用脱敏摘要轻声写好新的年度寄语');
+    } finally {
+      setAiLoading(false);
+    }
+  }, [analysis, privacyMode, showToast]);
+
+  const handleSaveQuietNote = useCallback(
+    (date: string, text: string) => {
+      setCustomQuietNotes((prev) => {
+        const next = { ...prev };
+        if (text) next[date] = text;
+        else delete next[date];
+        return next;
+      });
+      showToast(text ? '已记下那天真实的小事，并同步至终幕海报' : '已恢复为温柔留白');
+    },
+    [showToast]
+  );
+
+  const handleToggleManualFirst = useCallback(
+    (recordId: string) => {
+      const cur = effectiveRecords.find((r) => r.id === recordId)?.manualFirst;
+      setRecordOverrides((prev) => ({
+        ...prev,
+        [recordId]: { ...prev[recordId], manualFirst: !cur },
+      }));
+      showToast('已更新「第一次」初遇电影清单');
+    },
+    [effectiveRecords, showToast]
+  );
+
+  const handleSaveRecordNote = useCallback(
+    (recordId: string, note: string) => {
+      setRecordOverrides((prev) => ({
+        ...prev,
+        [recordId]: { ...prev[recordId], userNote: note || undefined },
+      }));
+      showToast('已把这句话写进初遇手记');
+    },
+    [showToast]
+  );
+
+  const handleAddGlimmer = useCallback(
+    (tag: string, text: string, date: string) => {
+      const season = getSeasonFromDate(date);
+      const now = new Date();
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      setGlimmers((prev) => [
+        {
+          id: `glimmer-${Date.now()}`,
+          date,
+          time,
+          tag,
+          text,
+          season,
+        },
+        ...prev,
+      ]);
+      setActiveSeason(season);
+      showToast(`已将「${tag}」以 ¥0.00 收进电影与终幕海报`);
+    },
+    [showToast]
+  );
+
+  const handleQuickAddSentence = useCallback(
+    (sentence: string) => {
+      const parsed = parseNaturalQuickInput(sentence);
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+        now.getDate()
+      ).padStart(2, '0')}`;
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+
+      if (parsed.kind === 'spend') {
+        const merchant = parsed.merchant || '随手小记';
+        const newRec: BillRecord = {
+          id: `quick-${Date.now()}`,
+          date: today,
+          time,
+          merchant,
+          merchantNormalized: normalizeMerchant(merchant),
+          item: parsed.text,
+          category: '一句话随手记',
+          amount: parsed.amount,
+          source: 'manual',
+        };
+        setManualRecords((prev) => [...prev, newRec]);
+        showToast(`已收进慢账本：${merchant} · ¥${parsed.amount.toFixed(2)}`);
+      } else {
+        handleAddGlimmer(parsed.tag, parsed.text, today);
+      }
+    },
+    [handleAddGlimmer, showToast]
+  );
+
+  const handleImportBatch = useCallback(
+    (batches: Array<{ source: 'wechat' | 'alipay' | 'manual'; records: BillRecord[] }>) => {
+      let nextWechat = wechatRecords;
+      let nextAlipay = alipayRecords;
+      let nextManual = manualRecords;
+
+      for (const b of batches) {
+        if (b.source === 'wechat') nextWechat = b.records;
+        else if (b.source === 'alipay') nextAlipay = b.records;
+        else nextManual = [...nextManual, ...b.records];
+      }
+
+      setWechatRecords(nextWechat);
+      setAlipayRecords(nextAlipay);
+      setManualRecords(nextManual);
+      setAiWhisper(null);
+      setAiCareNote(undefined);
+      setCloudCurationReport(null);
+      setRestoredMerchants({});
+
+      const { records: merged, dedupedCount } = mergeBillSources([
+        nextWechat,
+        nextAlipay,
+        nextManual,
+      ]);
+
+      const dualNow = nextWechat.length > 0 && nextAlipay.length > 0;
+      setActiveSeason('spring');
+      setDrawerOpen(false);
+      goToScene(0);
+      setDevelopingOpen(true);
+      void runAiMemoryCuration(merged, allowCloudCurator);
+
+      if (dualNow) {
+        showToast(
+          `已合并微信 + 支付宝共 ${merged.length} 笔（去重 ${dedupedCount} 笔），正在为你暗房洗印并审片`
+        );
+      } else {
+        const otherHint = nextWechat.length > 0 ? '可继续补导支付宝合并' : '可继续补导微信合并';
+        showToast(`已在本地解析 ${merged.length} 笔真实记录（${otherHint}），正在显影审片`);
+      }
+    },
+    [
+      wechatRecords,
+      alipayRecords,
+      manualRecords,
+      goToScene,
+      allowCloudCurator,
+      runAiMemoryCuration,
+      showToast,
+    ]
+  );
+
+  const handleClearSource = useCallback(
+    (source: 'wechat' | 'alipay') => {
+      if (source === 'wechat') setWechatRecords([]);
+      else setAlipayRecords([]);
+      setAiWhisper(null);
+      setAiCareNote(undefined);
+      setCloudCurationReport(null);
+      setRestoredMerchants({});
+      showToast(`已移除${source === 'wechat' ? '微信' : '支付宝'}账单数据`);
+    },
+    [showToast]
+  );
+
+  const handleResetSample = useCallback(() => {
+    setWechatRecords([]);
+    setAlipayRecords([]);
+    setManualRecords([]);
+    setRecordOverrides({});
+    setAiWhisper(null);
+    setAiCareNote(undefined);
+    setCloudCurationReport(null);
+    setRestoredMerchants({});
+    setActiveSeason('spring');
+    goToScene(0);
+    showToast('已切回 2026 示例生活电影');
+  }, [goToScene, showToast]);
+
+  const handleClearLocalData = useCallback(() => {
+    setWechatRecords([]);
+    setAlipayRecords([]);
+    setManualRecords([]);
+    setRecordOverrides({});
+    setGlimmers([]);
+    setCustomQuietNotes({});
+    setMarkedSubs({});
+    setCustomFilmTitle(null);
+    setAiWhisper(null);
+    setAiCareNote(undefined);
+    setCloudCurationReport(null);
+    setRestoredMerchants({});
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    goToScene(0);
+    showToast('已清空本页所有微光、备忘与账单痕迹');
+  }, [goToScene, showToast]);
+
+  const handleSelectPersona = useCallback(
+    (persona: SamplePersonaId) => {
+      setWechatRecords([]);
+      setAlipayRecords([]);
+      setManualRecords([]);
+      setRecordOverrides({});
+      setSamplePersona(persona);
+      setCustomFilmTitle(null);
+      setAiWhisper(null);
+      setAiCareNote(undefined);
+      setCloudCurationReport(null);
+      setRestoredMerchants({});
+      setActiveSeason('spring');
+      const meta = SAMPLE_PERSONAS.find((p) => p.id === persona);
+      showToast(`已切换生活原型：${meta?.label || persona}`);
+    },
+    [showToast]
+  );
+
+  const handleToggleMarkSub = useCallback((subId: string) => {
+    setMarkedSubs((prev) => ({ ...prev, [subId]: !prev[subId] }));
+  }, []);
+
+  const handleBatchMarkSubs = useCallback((subIds: string[]) => {
+    setMarkedSubs((prev) => {
+      const next = { ...prev };
+      subIds.forEach((id) => {
+        next[id] = true;
+      });
+      return next;
+    });
+  }, []);
+
+  const handleDownloadSubsIcs = useCallback(() => {
+    if (analysis.subscriptions.length === 0) {
+      showToast('当前账单没有检测到需要提醒的自动续费');
+      return;
+    }
+    const yearStr = analysis.dateEnd.slice(0, 4) || '2026';
+    const ics = buildSubscriptionIcsContent(analysis.subscriptions, markedSubs, yearStr);
+    triggerIcsDownload(ics, `微光智能体-${yearStr}自动续费护航提醒.ics`);
+    showToast('已生成 .ics 提醒日历（扣款前 2 天早 9 点响铃），手机直接导入即可');
+  }, [analysis.subscriptions, analysis.dateEnd, markedSubs, showToast]);
+
+  const handleDownloadMarkdown = useCallback(() => {
+    triggerMarkdownReportDownload(analysis, markedSubs);
+    showToast('已导出《年度生活财务复盘.md》，可导入备忘录或 Notion');
+  }, [analysis, markedSubs, showToast]);
+
+  const handleOpenMobileAgent = useCallback(() => {
+    setAutoPlay(false);
+    setAgentMobileOpen(true);
+  }, []);
+
+  const handleChangePrivacyMode = useCallback(
+    (mode: PrivacyMode) => {
+      setPrivacyMode(mode);
+      if (mode === 'local-only') {
+        setAiWhisper(null);
+        setAiCareNote(undefined);
+        showToast('已切换为纯本地模式（账单零上传）');
+      } else {
+        showToast('已开启本地双向脱敏润色模式（商户与金额 0 明文外发）');
+        setAiLoading(true);
+        requestGentleRefinement(analysis, 'ai-summary')
+          .then((res) => {
+            setAiWhisper(res.whisper);
+            if (res.careNote) setAiCareNote(res.careNote);
+          })
+          .finally(() => setAiLoading(false));
+      }
+    },
+    [analysis, showToast]
+  );
+
+  const handleSelectFilmTitle = useCallback(
+    (t: string) => {
+      setCustomFilmTitle(t);
+      showToast(`已锁定年度片名：${t}`);
+    },
+    [showToast]
+  );
+
+  const handleOpenImportDrawer = useCallback(() => {
+    handleOpenDrawer('import');
+  }, [handleOpenDrawer]);
+
+  const handleOpenLedgerSheet = useCallback(() => {
+    setAutoPlay(false);
+    setLedgerSheetOpen(true);
+  }, []);
+
+  const agentMutations: AgentMutationCallbacks = useMemo(
+    () => ({
+      onBatchMarkSubs: handleBatchMarkSubs,
+      onSaveQuietNote: handleSaveQuietNote,
+      onQuickAddSentence: handleQuickAddSentence,
+      onSelectFilmTitle: handleSelectFilmTitle,
+      onSetPosterFinish: setPosterFinish,
+      onRevealFinale: () => setFinaleRevealed(true),
+      onJumpScene: goToScene,
+      onOpenBillExplorer: handleOpenBillExplorer,
+      onDownloadCleanCsv: () => handleDownloadCleanCsv(),
+    }),
+    [
+      handleBatchMarkSubs,
+      handleSaveQuietNote,
+      handleQuickAddSentence,
+      handleSelectFilmTitle,
+      goToScene,
+      handleOpenBillExplorer,
+      handleDownloadCleanCsv,
+    ]
+  );
+
+  const effectiveWhisper = aiWhisper || analysis.defaultWhisper;
+  const effectiveFilmTitle =
+    customFilmTitle && analysis.annualFilm.altFilmTitles.includes(customFilmTitle)
+      ? customFilmTitle
+      : analysis.annualFilm.filmTitle;
+  const currentSceneSpec = schedule.scenes[sceneIndex];
+  const rawSubDurationMs =
+    currentSceneSpec?.subDurations[autoSubIndex] ?? currentSceneSpec?.subDurations[0] ?? 2600;
+  const currentSubDurationMs = Math.round(rawSubDurationMs / playbackRate);
+  const ambientBg =
+    sceneIndex === 2 && activeCareChapter === 'midnight'
+      ? MIDNIGHT_CARE_AMBIENT_BG
+      : CINEMA_SCENES[sceneIndex]?.ambientBg;
+
+  const renderSceneSlot = (idx: number, isActiveSlot: boolean) => {
+    const slotSeason = idx === 1 ? activeSeason : 'spring';
+    const slotJourney = idx === 3 ? activeJourneyChapter : 'wander';
+    return (
+      <CinemaScenes
+        sceneIndex={idx}
+        isActive={isActiveSlot}
+        jumpFade={false}
+        particleTheme={getParticleTheme(idx, slotSeason, slotJourney)}
+        analysis={analysis}
+        samplePersona={samplePersona}
+        onSelectPersona={handleSelectPersona}
+        activeSeason={slotSeason}
+        activeCareChapter={idx === 2 ? activeCareChapter : 'favorite'}
+        onSelectCareChapter={handleSelectCareChapter}
+        activeJourneyChapter={slotJourney}
+        onSelectJourneyChapter={handleSelectJourneyChapter}
+        activeCareTab={idx === 6 ? activeCareTab : 'subs'}
+        activeFilmTitle={effectiveFilmTitle}
+        autoPlay={isActiveSlot && autoPlay}
+        autoSubIndex={isActiveSlot ? autoSubIndex : 0}
+        currentSubDurationMs={isActiveSlot ? currentSubDurationMs : 2600}
+        interludeActive={false}
+        whisper={effectiveWhisper}
+        aiCareNote={aiCareNote}
+        aiLoading={aiLoading}
+        privacyMode={privacyMode}
+        aiAvailable={aiAvailable}
+        markedSubs={markedSubs}
+        posterFinish={posterFinish}
+        finaleRevealed={finaleRevealed}
+        curationReport={activeCurationReport}
+        excludedCount={excludedMerchantSet.size}
+        chosenMoodLine={chosenMoodLine}
+        onOpenCuratorModal={() => setCuratorModalOpen(true)}
+        onToggleMarkSub={handleToggleMarkSub}
+        onDownloadSubsIcs={handleDownloadSubsIcs}
+        onDownloadMarkdown={handleDownloadMarkdown}
+        onDownloadCleanCsv={() => handleDownloadCleanCsv()}
+        onOpenBillExplorer={handleOpenBillExplorer}
+        onSetPosterFinish={setPosterFinish}
+        onRevealFinale={setFinaleRevealed}
+        onSelectSeason={handleSelectSeason}
+        onSelectCareTab={handleSelectCareTab}
+        onSelectFilmTitle={handleSelectFilmTitle}
+        onSeekSubStep={handleSeekSubStep}
+        onHoverPauseChange={setHoverPaused}
+        onStartScreening={handleStartScreening}
+        onGoToScene={goToScene}
+        onOpenImportDrawer={handleOpenImportDrawer}
+        onOpenLedgerSheet={handleOpenLedgerSheet}
+        onSaveQuietNote={handleSaveQuietNote}
+        onSaveRecordNote={handleSaveRecordNote}
+        onQuickAddSentence={handleQuickAddSentence}
+        onRefreshAiWhisper={refreshAiRefinement}
+        onNotify={showToast}
+        onEditingChange={setIsEditingText}
+      />
+    );
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative flex h-dvh w-full items-center justify-center overflow-hidden bg-[#0E0A14] select-none"
+      onWheel={handleWheel}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      onPointerMove={handlePointerMove}
+    >
+      {/* Desktop Full-Bleed Ambient Atmosphere Halo adapting smoothly to each chapter's color world */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 hidden transition-colors duration-700 sm:block"
+        style={{ background: ambientBg }}
+      />
+
+      {/* Golden Dual-Column Stage on Desktop: [9:16 Annual Report] + [Privacy Life Agent Copilot] */}
+      <div className="relative z-10 flex h-full w-full items-center justify-center gap-6 sm:px-6 lg:pr-24">
+        {/* Classic Big-Tech 9:16 Annual Report Stage Frame */}
+        <div
+          data-testid="annual-report-stage"
+          className="relative h-dvh w-full overflow-hidden bg-transparent sm:h-[min(856px,93dvh)] sm:w-[min(426px,92vw)] sm:shrink-0 sm:rounded-[32px] sm:border sm:border-white/16 sm:shadow-[0_36px_96px_-18px_rgba(0,0,0,0.78)]"
+        >
+          <CinemaChrome
+            sceneIndex={sceneIndex}
+            activeCareChapter={activeCareChapter}
+            forceDarkChrome={sceneIndex === 7 && finaleRevealed && posterFinish === 'midnight'}
+            barWeights={barWeights}
+            autoPlay={autoPlay}
+            playbackRate={playbackRate}
+            activeBarRef={activeBarRef}
+            soundOn={soundOn}
+            currentTrack={currentTrack}
+            trackBannerVisible={false}
+            isSample={isSample}
+            sourceLabel={sourceLabel}
+            privacyMode={privacyMode}
+            txMode={txMode}
+            nextTxHint={
+              sceneIndex < totalScenes - 1
+                ? STAGE_TX_META[resolveStageTxKind(sceneIndex, sceneIndex + 1, txMode)].shortHint
+                : undefined
+            }
+            onSelectScene={goToScene}
+            onPrev={goPrev}
+            onNext={goNext}
+            onCycleTxMode={handleCycleTxMode}
+            onToggleSound={handleToggleSound}
+            onToggleAutoPlay={handleToggleAutoPlay}
+            onTogglePlaybackRate={handleTogglePlaybackRate}
+            onOpenDrawer={handleOpenDrawer}
+            onOpenBillExplorer={() => handleOpenBillExplorer()}
+            onOpenMobileAgent={handleOpenMobileAgent}
+          />
+
+          {/* Mature Open-Source Motion 14 AnimatePresence 7-Act Stage Deck (6 Gentle Choreography Styles) */}
+          <main
+            data-testid="cinema-multi-stage"
+            data-tx-kind={activeTxKind}
+            data-tx-mode={txMode}
+            className="report-stage-clip relative h-full w-full overflow-hidden"
+          >
+            <div
+              ref={activeLayerRef}
+              className="relative h-full w-full transition-transform duration-200 ease-out"
+            >
+              <AnimatePresence initial={false} custom={txSpec}>
+                <motion.div
+                  key={`scene-motion-${sceneIndex}`}
+                  data-scene-slot={sceneIndex}
+                  data-active="true"
+                  custom={txSpec}
+                  variants={STAGE_SCENE_VARIANTS}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  className="stage-motion-enter absolute inset-0 will-change-transform"
+                  onAnimationComplete={(def) => {
+                    if (def === 'animate' && stageTxGenRef.current === txSpec.gen) {
+                      setActiveTxKind('idle');
+                    }
+                  }}
+                >
+                  {renderSceneSlot(sceneIndex, true)}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </main>
+
+          <CinemaInterlude
+            targetSceneIndex={interludeTarget}
+            phase={interludePhase}
+            stayedRooted={analysis.cityFootprint.stayedRooted}
+            onSkip={skipInterlude}
+          />
+
+          <ReportDevelopingOverlay
+            open={developingOpen}
+            analysis={analysis}
+            curating={curatingAi}
+            curationReport={activeCurationReport}
+            allowCloudCurator={allowCloudCurator}
+            chosenMoodLine={chosenMoodLine}
+            onToggleCloudCurator={handleToggleCloudCurator}
+            onSelectMoodLine={setChosenMoodLine}
+            onFinish={handleFinishDeveloping}
+            onOpenCuratorModal={() => setCuratorModalOpen(true)}
+          />
+        </div>
+
+        {/* Privacy-Preserving Multi-Tool Bi-Directional Life Agent Copilot */}
+        <AgentCopilotPanel
+          sceneIndex={sceneIndex}
+          analysis={analysis}
+          records={effectiveRecords}
+          markedSubs={markedSubs}
+          privacyMode={privacyMode}
+          aiAvailable={aiAvailable}
+          isSample={isSample}
+          samplePersona={samplePersona}
+          desktopOpen={agentDesktopOpen}
+          mobileOpen={agentMobileOpen}
+          mutations={agentMutations}
+          onToggleDesktop={() => setAgentDesktopOpen((v) => !v)}
+          onCloseMobile={() => setAgentMobileOpen(false)}
+          onSelectPersona={handleSelectPersona}
+          onDownloadSubsIcs={handleDownloadSubsIcs}
+          onDownloadMarkdown={handleDownloadMarkdown}
+          onDownloadCleanCsv={() => handleDownloadCleanCsv()}
+          onOpenBillExplorer={handleOpenBillExplorer}
+          onOpenImport={handleOpenImportDrawer}
+          onNotify={showToast}
+          onEditingChange={setIsEditingText}
+        />
+      </div>
+
+      {/* Whisper-Quiet External Desktop Chapter Rail (7 Acts) */}
+      <aside
+        aria-label="桌面端章节快速导航"
+        className="fixed top-1/2 right-7 z-20 hidden -translate-y-1/2 flex-col items-end gap-2.5 lg:flex"
+      >
+        {CINEMA_SCENES.map((sc, idx) => {
+          const active = idx === sceneIndex;
+          return (
+            <button
+              key={sc.id}
+              type="button"
+              onClick={() => goToScene(idx)}
+              className="group flex items-center gap-2.5 py-0.5 text-right"
+              aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
+            >
+              <span
+                className={`text-[11px] tracking-[0.12em] transition-opacity ${
+                  active
+                    ? 'font-medium text-[#FCE8BA] opacity-100'
+                    : 'text-[#E4D8C6]/60 opacity-55 group-hover:opacity-100'
+                }`}
+              >
+                {String(idx + 1).padStart(2, '0')} {sc.shortLabel}
+              </span>
+              <span
+                className={`block rounded-full transition-transform duration-300 ${
+                  active
+                    ? 'h-2.5 w-2.5 scale-110 bg-[#FCE8BA] shadow-[0_0_10px_rgba(252,232,186,0.75)]'
+                    : 'h-1.5 w-1.5 bg-white/35 group-hover:scale-125 group-hover:bg-white/80'
+                }`}
+              />
+            </button>
+          );
+        })}
+        <p className="mt-3 text-[10px] tracking-[0.08em] text-white/35">
+          滚轮 / ↑↓ 翻页 · 空格自动播放
+        </p>
+      </aside>
+
+      <SeasonLedgerSheet
+        open={ledgerSheetOpen}
+        analysis={analysis}
+        activeSeason={activeSeason}
+        onSelectSeason={setActiveSeason}
+        onToggleManualFirst={handleToggleManualFirst}
+        onClose={() => setLedgerSheetOpen(false)}
+      />
+
+      <BillExplorerSheet
+        open={billExplorerOpen}
+        records={effectiveRecords}
+        analysis={analysis}
+        initialFilter={billExplorerFilter}
+        onClose={() => setBillExplorerOpen(false)}
+        onDownloadCleanCsv={handleDownloadCleanCsv}
+      />
+
+      <IntakeDrawer
+        open={drawerOpen}
+        initialTab={drawerTab}
+        isSample={isSample}
+        samplePersona={samplePersona}
+        wechatCount={wechatRecords.length}
+        alipayCount={alipayRecords.length}
+        privacyMode={privacyMode}
+        aiAvailable={aiAvailable}
+        aiModel={aiModel}
+        onClose={() => setDrawerOpen(false)}
+        onSelectPersona={handleSelectPersona}
+        onAddGlimmer={handleAddGlimmer}
+        onImportBatch={handleImportBatch}
+        onClearSource={handleClearSource}
+        onResetSample={handleResetSample}
+        onClearLocalData={handleClearLocalData}
+        onChangePrivacyMode={handleChangePrivacyMode}
+      />
+
+      <MemoryCuratorModal
+        open={curatorModalOpen}
+        report={activeCurationReport}
+        restoredMerchants={restoredMerchants}
+        curating={curatingAi}
+        onToggleRestore={handleToggleRestoreMerchant}
+        onRerunCloudAi={handleRerunCloudCurator}
+        onClose={() => setCuratorModalOpen(false)}
+      />
+
+      <div
+        role="status"
+        aria-live="polite"
+        data-open={toastOpen}
+        className="toast-pill fixed top-[64px] left-1/2 z-50 max-w-[88vw] rounded-full border border-[var(--gold-hairline-strong)] bg-[#140E22]/94 px-4 py-1.5 text-[11.5px] font-medium text-[#FCE8BA] shadow-xl sm:top-5"
+      >
+        {toastMsg}
+      </div>
+    </div>
+  );
+}

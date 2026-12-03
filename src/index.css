@@ -1,0 +1,1485 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   微光慢账 · 2026 年度生活电影 — Full-Screen 8-Scene Annual Cinema
+   ========================================================================== */
+:root {
+  --velvet-ground: #0D0916;
+  --velvet-surface: #1A1328;
+  --gold-bright: #FCE8BA;
+  --gold-foil: #F2C46D;
+  --gold-hairline: rgba(252, 232, 186, 0.24);
+  --gold-hairline-strong: rgba(252, 232, 186, 0.52);
+
+  --ink-primary: #FFF9EE;
+  --ink-secondary: #E4D8C6;
+  --ink-muted: #BEB09B;
+
+  --ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-silk: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-curtain: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* 中国年度报告黄金温润双主字体：霞鹜文楷（主体温润人文） + 思源宋体（大标题仪式感） + 苹方/思源黑体（清晰 UI） */
+  --font-wenkai: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'Noto Serif SC', serif;
+  --font-brush: 'Noto Serif SC', 'Source Han Serif SC', 'LXGW WenKai Screen', 'Songti SC', 'STSong', serif;
+  --font-cinema: 'LXGW WenKai Screen', 'LXGW WenKai', 'Noto Serif SC', 'PingFang SC', serif;
+  --font-hand: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'Noto Serif SC', serif;
+  --font-serif: 'LXGW WenKai Screen', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
+  --font-sans: 'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-marquee: 'Noto Serif SC', 'LXGW WenKai Screen', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+@layer base {
+  html, body, #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--velvet-ground);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    color-scheme: dark;
+  }
+
+  body {
+    overflow: hidden;
+    line-height: 1.72;
+    line-break: strict;
+    word-break: normal;
+    overflow-wrap: break-word;
+    font-kerning: normal;
+    caret-color: var(--gold-foil);
+  }
+
+  ::selection {
+    background-color: rgba(242, 196, 109, 0.32);
+    color: #FFFDF8;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: wrap;
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--gold-foil);
+    outline-offset: 3px;
+    border-radius: 8px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(252, 232, 186, 0.28);
+    border-radius: 999px;
+  }
+}
+
+.font-brush {
+  font-family: var(--font-brush);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.font-cinema {
+  font-family: var(--font-cinema);
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-marquee {
+  font-family: var(--font-marquee);
+  letter-spacing: 0.14em;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== Cinema Camera Motion & Scene Dissolve ===== */
+@keyframes cinemaKenBurns {
+  0% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.11) translate3d(-1.4%, -1%, 0);
+  }
+}
+
+.cinema-backdrop-img {
+  animation: cinemaKenBurns 22s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@media (min-width: 640px) {
+  .report-stage-clip {
+    clip-path: inset(0 round 31px);
+  }
+}
+
+/* Continuous 10-Scene Vertical Film-Reel Track (Works inside 9:16 Stage Frame & Mobile 100dvh!) */
+.cinema-reel-track {
+  height: 100%;
+  width: 100%;
+  transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.cinema-reel-track[data-instant="true"],
+.cinema-reel-track[data-dragging="true"] {
+  transition: none !important;
+}
+
+.cinema-reel-slot {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  transform-origin: center center;
+  transition:
+    transform 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cinema-reel-slot[data-near="false"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.cinema-reel-slot[data-near="false"] * {
+  animation-play-state: paused !important;
+}
+
+.cinema-reel-slot[data-near="true"][data-active="false"] {
+  transform: scale(0.965);
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.cinema-reel-track[data-dragging="true"] .cinema-reel-slot[data-near="true"][data-active="false"] {
+  transform: scale(0.99);
+  opacity: 0.94;
+  transition: none !important;
+}
+
+.cinema-reel-slot[data-active="true"] {
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* ===== Live Re-Triggerable Big-Tech Page-Arrival Choreography (Fires EVERY time page arrives!) ===== */
+.cinema-reel-slot .stage-parallax-bg {
+  transform: scale(1.07) translate3d(0, 14px, 0);
+  transition: transform 960ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cinema-reel-slot[data-active="true"] .stage-parallax-bg {
+  transform: scale(1) translate3d(0, 0, 0);
+}
+
+.cinema-reel-slot .stage-reveal-1,
+.cinema-reel-slot .stage-reveal-2,
+.cinema-reel-slot .stage-reveal-3,
+.cinema-reel-slot .stage-reveal-4 {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition:
+    opacity 220ms ease-out,
+    transform 260ms ease-out;
+}
+
+.cinema-reel-slot[data-active="true"] .stage-reveal-1 {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) 110ms,
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1) 110ms;
+}
+
+.cinema-reel-slot[data-active="true"] .stage-reveal-2 {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 540ms cubic-bezier(0.22, 1, 0.36, 1) 230ms,
+    transform 660ms cubic-bezier(0.22, 1, 0.36, 1) 230ms;
+}
+
+.cinema-reel-slot[data-active="true"] .stage-reveal-3 {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 560ms cubic-bezier(0.22, 1, 0.36, 1) 360ms,
+    transform 680ms cubic-bezier(0.22, 1, 0.36, 1) 360ms;
+}
+
+.cinema-reel-slot[data-active="true"] .stage-reveal-4 {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 560ms cubic-bezier(0.22, 1, 0.36, 1) 490ms,
+    transform 680ms cubic-bezier(0.22, 1, 0.36, 1) 490ms;
+}
+
+/* Preview next screen's hero headline softly during live 1:1 finger drag! */
+.cinema-reel-track[data-dragging="true"] .cinema-reel-slot[data-near="true"] .stage-reveal-1,
+.cinema-reel-track[data-dragging="true"] .cinema-reel-slot[data-near="true"] .stage-reveal-2 {
+  opacity: 0.78;
+  transform: translate3d(0, 6px, 0);
+  transition: none !important;
+}
+
+/* ===== 6 Bespoke GPU-60fps Multi-Dimensional Scene Transitions (Dual-Layer Stage Deck) ===== */
+/* 100% compositor: transform / opacity / clip-path only — ZERO filter: blur(), ZERO transition: all */
+
+/* 0 → 1: Wax Seal Zoom-Through Portal */
+@keyframes stageTxPortalIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.14);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes stageTxPortalOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.92);
+  }
+}
+
+.stage-tx-portal-in {
+  animation: stageTxPortalIn 640ms var(--ease-silk) both;
+  will-change: transform, opacity;
+}
+
+.stage-tx-portal-out {
+  animation: stageTxPortalOut 520ms var(--ease-cinema) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* 1 → 2: Physical Warm Paper Poster Rising From Below */
+@keyframes stageTxStackIn {
+  0% {
+    opacity: 0.96;
+    transform: translate3d(0, calc(var(--sdir, 1) * 96%), 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes stageTxStackOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0.35;
+    transform: translate3d(0, calc(var(--sdir, 1) * -4%), 0) scale(0.93);
+  }
+}
+
+.stage-tx-stack-in {
+  animation: stageTxStackIn 660ms var(--ease-cinema) both;
+  will-change: transform, opacity;
+}
+
+.stage-tx-stack-out {
+  animation: stageTxStackOut 620ms var(--ease-cinema) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* 2 → 3: 35mm Cinema Horizontal Film-Reel Pan */
+@keyframes stageTxPanIn {
+  0% {
+    opacity: 0.88;
+    transform: translate3d(calc(var(--sdir, 1) * 92%), 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes stageTxPanOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0.2;
+    transform: translate3d(calc(var(--sdir, 1) * -35%), 0, 0);
+  }
+}
+
+.stage-tx-pan-in {
+  animation: stageTxPanIn 640ms var(--ease-cinema) both;
+  will-change: transform, opacity;
+}
+
+.stage-tx-pan-out {
+  animation: stageTxPanOut 600ms var(--ease-cinema) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* 3 → 4: Sunlit Morning Radial Iris Bloom */
+@keyframes stageTxIrisIn {
+  0% {
+    opacity: 0.65;
+    clip-path: circle(8% at 50% 42%);
+    transform: translate3d(0, 0, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    clip-path: circle(145% at 50% 42%);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes stageTxIrisOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(0.97);
+  }
+}
+
+.stage-tx-iris-in {
+  animation: stageTxIrisIn 720ms var(--ease-cinema) both;
+  will-change: clip-path, transform, opacity;
+}
+
+.stage-tx-iris-out {
+  animation: stageTxIrisOut 640ms var(--ease-cinema) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* 4 → 5: Crisp Utility Workbench Desk Rising Briskly */
+@keyframes stageTxSheetIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--sdir, 1) * 64px), 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes stageTxSheetOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--sdir, 1) * -28px), 0) scale(0.975);
+  }
+}
+
+.stage-tx-sheet-in {
+  animation: stageTxSheetIn 540ms var(--ease-silk) both;
+  will-change: transform, opacity;
+}
+
+.stage-tx-sheet-out {
+  animation: stageTxSheetOut 480ms var(--ease-silk) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* 5 → 6: 3D Collector Blind-Box Perspective Rotation */
+@keyframes stageTxFinaleIn {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(calc(var(--sdir, 1) * -14deg)) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes stageTxFinaleOut {
+  0% {
+    opacity: 1;
+    transform: perspective(1200px) rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(calc(var(--sdir, 1) * 14deg)) scale(0.92);
+  }
+}
+
+.stage-tx-finale-in {
+  animation: stageTxFinaleIn 680ms var(--ease-silk) both;
+  will-change: transform, opacity;
+}
+
+.stage-tx-finale-out {
+  animation: stageTxFinaleOut 600ms var(--ease-silk) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* Motion Stage Staggered Typography Reveal (transitions.dev <=300ms stagger budget) */
+.stage-motion-enter .stage-reveal-1,
+.stage-tx-portal-in .stage-reveal-1,
+.stage-tx-stack-in .stage-reveal-1,
+.stage-tx-pan-in .stage-reveal-1,
+.stage-tx-iris-in .stage-reveal-1,
+.stage-tx-sheet-in .stage-reveal-1,
+.stage-tx-finale-in .stage-reveal-1 {
+  animation: beatRise 460ms var(--ease-cinema) 60ms both;
+}
+
+.stage-motion-enter .stage-reveal-2,
+.stage-tx-portal-in .stage-reveal-2,
+.stage-tx-stack-in .stage-reveal-2,
+.stage-tx-pan-in .stage-reveal-2,
+.stage-tx-iris-in .stage-reveal-2,
+.stage-tx-sheet-in .stage-reveal-2,
+.stage-tx-finale-in .stage-reveal-2 {
+  animation: beatRise 500ms var(--ease-cinema) 130ms both;
+}
+
+.stage-motion-enter .stage-reveal-3,
+.stage-tx-portal-in .stage-reveal-3,
+.stage-tx-stack-in .stage-reveal-3,
+.stage-tx-pan-in .stage-reveal-3,
+.stage-tx-iris-in .stage-reveal-3,
+.stage-tx-sheet-in .stage-reveal-3,
+.stage-tx-finale-in .stage-reveal-3 {
+  animation: beatRise 520ms var(--ease-cinema) 200ms both;
+}
+
+.stage-motion-enter .stage-reveal-4,
+.stage-tx-portal-in .stage-reveal-4,
+.stage-tx-stack-in .stage-reveal-4,
+.stage-tx-pan-in .stage-reveal-4,
+.stage-tx-iris-in .stage-reveal-4,
+.stage-tx-sheet-in .stage-reveal-4,
+.stage-tx-finale-in .stage-reveal-4 {
+  animation: beatRise 540ms var(--ease-cinema) 270ms both;
+}
+
+/* Intra-Scene Chapter Choreography: Scene 2 (Care) Lights-Out Fade & Scene 3 (Journey) Horizontal Glide */
+@keyframes careChapterFadeIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.care-chapter-fade {
+  animation: careChapterFadeIn 540ms var(--ease-silk) both;
+  will-change: opacity, transform;
+}
+
+@keyframes journeyChapterGlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(calc(var(--jdir, 1) * 34px), 0, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.journey-chapter-glide {
+  animation: journeyChapterGlideIn 480ms var(--ease-silk) both;
+  will-change: opacity, transform;
+}
+
+/* ===== 10 Distinct Big-Tech Color Worlds (NetEase x Alipay Dramatic Contrast Arc) ===== */
+.world-paper-cover {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 10%, rgba(255, 252, 245, 0.96) 0%, transparent 65%),
+    radial-gradient(ellipse 75% 50% at 88% 88%, rgba(226, 165, 118, 0.26) 0%, transparent 62%),
+    linear-gradient(180deg, #FBF5E8 0%, #F5E9D3 54%, #EEDDC0 100%);
+  color: #2A1C12;
+}
+
+.world-vermilion-poster {
+  background:
+    radial-gradient(ellipse 95% 60% at 50% 18%, rgba(235, 86, 60, 0.42) 0%, transparent 64%),
+    radial-gradient(ellipse 80% 55% at 15% 92%, rgba(112, 14, 18, 0.65) 0%, transparent 68%),
+    linear-gradient(172deg, #C63026 0%, #A91F1C 52%, #7D1316 100%);
+  color: #FFF7EA;
+}
+
+.world-midnight-spotlight {
+  background:
+    radial-gradient(ellipse 68% 48% at 50% 18%, rgba(255, 186, 108, 0.20) 0%, rgba(255, 152, 72, 0.05) 48%, transparent 74%),
+    radial-gradient(ellipse 85% 50% at 50% 95%, rgba(24, 30, 56, 0.52) 0%, transparent 72%),
+    linear-gradient(180deg, #0E0D16 0%, #07080F 55%, #05060C 100%);
+  color: #FFF7EB;
+}
+
+.world-mint-helper {
+  background:
+    radial-gradient(ellipse 90% 52% at 18% 12%, rgba(255, 255, 255, 0.92) 0%, transparent 62%),
+    radial-gradient(ellipse 80% 55% at 85% 88%, rgba(67, 197, 158, 0.22) 0%, transparent 62%),
+    linear-gradient(180deg, #EFF8F3 0%, #E2F2EA 54%, #D5EAE0 100%);
+  color: #162E25;
+}
+
+.world-pearl-holo {
+  background:
+    radial-gradient(ellipse 80% 55% at 20% 16%, rgba(244, 172, 208, 0.34) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 55% at 86% 24%, rgba(147, 197, 253, 0.34) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 55% at 50% 88%, rgba(253, 224, 165, 0.36) 0%, transparent 65%),
+    linear-gradient(180deg, #FBF8FF 0%, #F4EFFB 56%, #F7F1E8 100%);
+  color: #21182C;
+}
+
+/* Seal breathing pulse on Scene 0 */
+@keyframes sealBreathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.48;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.92;
+  }
+}
+
+.seal-breathe-ring {
+  animation: sealBreathe 2.4s ease-in-out infinite;
+}
+
+/* 3D Holographic Blind-Box Card Flip on Finale Scene 9 */
+.flip-stage {
+  perspective: 1200px;
+}
+
+.flip-reveal-enter {
+  animation: directJumpFade 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Soft fade-in only for long direct jumps (e.g. clicking Scene 1 -> Scene 8) */
+@keyframes directJumpFade {
+  0% { opacity: 0.35; transform: scale(0.985); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.scene-jump-fade {
+  animation: directJumpFade 380ms var(--ease-silk) both;
+}
+
+/* Kinetic character / clause silk-rise reveal (100% GPU compositor: opacity + transform only!) */
+@keyframes cinemaInkReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.cinema-ink-unit {
+  animation: cinemaInkReveal 440ms var(--ease-silk) both;
+}
+
+/* True dual-layer silk backdrop crossfade with gentle Ken-Burns breath (zero brightness dip!) */
+@keyframes liquidPlateIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.075) translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.liquid-plate-in {
+  animation: liquidPlateIn 960ms var(--ease-silk) both;
+  will-change: opacity, transform;
+}
+
+/* Warm golden seasonal sunlight veil gliding smoothly across Scene 1 window cuts */
+@keyframes seasonLightSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-42%, 0, 0) skewX(-12deg);
+  }
+  38% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(130%, 0, 0) skewX(-12deg);
+  }
+}
+
+.season-light-sweep {
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 241, 206, 0.34) 48%,
+    rgba(255, 255, 255, 0.48) 54%,
+    transparent 100%
+  );
+  animation: seasonLightSweep 780ms var(--ease-cinema) forwards;
+  will-change: opacity, transform;
+}
+
+/* Warm golden cinema shutter light sweep on scene cuts */
+@keyframes cinemaShutterSweep {
+  0% {
+    opacity: 0.34;
+    transform: translate3d(0, -18%, 0) scaleY(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 26%, 0) scaleY(1.25);
+  }
+}
+
+.cinema-shutter-flash {
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 78% 42% at 50% 42%,
+    rgba(252, 232, 186, 0.24) 0%,
+    rgba(242, 196, 109, 0.06) 55%,
+    transparent 100%
+  );
+  animation: cinemaShutterSweep 640ms var(--ease-cinema) forwards;
+}
+
+/* Kinetic cinema rise reveal (pure compositor opacity + transform, zero filter: blur stall!) */
+@keyframes beatRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes titleUnmask {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.beat-1 { animation: beatRise 520ms var(--ease-cinema) 40ms both; }
+.beat-2 { animation: titleUnmask 620ms var(--ease-cinema) 140ms both; }
+.beat-3 { animation: beatRise 540ms var(--ease-cinema) 260ms both; }
+.beat-4 { animation: beatRise 560ms var(--ease-cinema) 370ms both; }
+
+/* Homecoming lantern beacon pulse */
+@keyframes homeBeaconPulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.home-beacon-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: homeBeaconPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Rhythm bar grow animation */
+@keyframes barGrowY {
+  from {
+    transform: scaleY(0.15);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.rhythm-bar-grow {
+  transform-origin: bottom;
+  animation: barGrowY 640ms var(--ease-cinema) both;
+}
+
+/* 3D interactive finale poster stage */
+.poster-3d-stage {
+  perspective: 1100px;
+}
+
+.poster-3d-card {
+  transform-style: preserve-3d;
+  transition: transform 240ms var(--ease-cinema);
+  will-change: transform;
+}
+
+/* ===== 5 Bespoke Object-Native Sub-Scene Transitions (100% GPU compositor, locked 60fps!) ===== */
+
+/* 1. Scene 1 (Seasons): Synchronized Mist-Dissolve & Silk Rise */
+@keyframes montageSeasonIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(calc(var(--dir, 1) * 18px), 12px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.montage-season {
+  transition:
+    opacity 220ms var(--ease-silk),
+    transform 230ms var(--ease-silk);
+  will-change: opacity, transform;
+}
+.montage-season[data-phase="exiting"] {
+  opacity: 0;
+  transform: translate3d(calc(var(--dir, 1) * -18px), -10px, 0) scale(0.985);
+}
+.montage-season[data-phase="entering"] {
+  animation: montageSeasonIn 460ms var(--ease-silk) both;
+}
+
+/* 2. Scene 4 (City Wander): Direction-Aware Boarding-Pass Glide + Crisp Ink Postmark Stamp */
+@keyframes montageFlightIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(calc(var(--dir, 1) * 44px), 6px, 0) rotate(calc(var(--dir, 1) * 2.2deg)) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(-0.6deg) scale(1);
+  }
+}
+
+.montage-flight {
+  transition:
+    opacity 220ms var(--ease-silk),
+    transform 240ms var(--ease-silk);
+  will-change: opacity, transform;
+}
+.montage-flight[data-phase="exiting"] {
+  opacity: 0;
+  transform: translate3d(calc(var(--dir, 1) * -44px), -4px, 0) rotate(calc(var(--dir, 1) * -2.6deg)) scale(0.95);
+}
+.montage-flight[data-phase="entering"] {
+  animation: montageFlightIn 460ms var(--ease-silk) both;
+}
+
+/* 3. Scene 5 (Quiet Days): Authentic Vintage Red Tear-Off Calendar Page Peel */
+@keyframes montageCalendarIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) rotate(0deg) scale(0.968);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0.6deg) scale(1);
+  }
+}
+
+.montage-calendar {
+  transform-origin: top center;
+  transition:
+    opacity 230ms var(--ease-silk),
+    transform 250ms var(--ease-cinema);
+  will-change: opacity, transform;
+}
+.montage-calendar[data-phase="exiting"] {
+  opacity: 0;
+  transform: translate3d(18px, 34px, 0) rotate(5.6deg) scale(0.94);
+}
+.montage-calendar[data-phase="entering"] {
+  animation: montageCalendarIn 450ms var(--ease-silk) both;
+}
+
+/* 4. Scene 6 (First Times): Physical Polaroid Deck Peel-Off & Under-Card Promotion */
+@keyframes montagePolaroidIn {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(14px, 10px, 0) rotate(3.4deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.montage-polaroid {
+  transform-origin: center 65%;
+  transition:
+    opacity 230ms var(--ease-silk),
+    transform 250ms var(--ease-cinema);
+  will-change: opacity, transform;
+}
+.montage-polaroid[data-phase="exiting"] {
+  opacity: 0;
+  transform: translate3d(calc(var(--dir, 1) * -58px), -22px, 0) rotate(calc(var(--dir, 1) * -9.5deg)) scale(0.92);
+}
+.montage-polaroid[data-phase="entering"] {
+  animation: montagePolaroidIn 480ms var(--ease-silk) both;
+}
+
+/* 5. Scene 7 (Reunions): Direction-Aware Rainy Window Timeline Glide */
+@keyframes montageReunionIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(calc(var(--dir, 1) * 32px), 6px, 0) scale(0.982);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.montage-reunion {
+  transition:
+    opacity 220ms var(--ease-silk),
+    transform 240ms var(--ease-silk);
+  will-change: opacity, transform;
+}
+.montage-reunion[data-phase="exiting"] {
+  opacity: 0;
+  transform: translate3d(calc(var(--dir, 1) * -32px), -4px, 0) scale(0.982);
+}
+.montage-reunion[data-phase="entering"] {
+  animation: montageReunionIn 460ms var(--ease-silk) both;
+}
+
+/* Generic fallback for any inner text swap */
+@keyframes montageDreamIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.montage-stage {
+  transition:
+    opacity 210ms var(--ease-silk),
+    transform 230ms var(--ease-silk);
+}
+
+.montage-stage[data-phase="exiting"] {
+  opacity: 0;
+  transform: translate3d(0, -8px, 0) scale(0.99);
+}
+
+.montage-stage[data-phase="entering"] {
+  animation: montageDreamIn 420ms var(--ease-silk) both;
+}
+
+@keyframes montageDotProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.montage-dot-fill {
+  transform-origin: left;
+  animation: montageDotProgress var(--montage-dur, 4400ms) linear forwards;
+}
+
+.montage-dot-fill[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+/* Backlit velvet cinema silhouette interlude curtain */
+@keyframes interludeCurtainIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes interludeGlyphBloom {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes interludeTrainGlide {
+  0% {
+    transform: translate3d(-14px, 0, 0);
+  }
+  100% {
+    transform: translate3d(16px, 0, 0);
+  }
+}
+
+@keyframes seasonBackdropFade {
+  0% {
+    opacity: 0.38;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.season-backdrop-fade {
+  animation: seasonBackdropFade 640ms var(--ease-cinema) both;
+}
+
+/* Non-blocking bottom-whisper silhouette ribbon gliding across auto-play seam (zero top/card overlap!) */
+@keyframes silhouetteRibbonSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  76% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+}
+
+.cinema-interlude {
+  animation: silhouetteRibbonSweep 1350ms var(--ease-silk) both;
+  pointer-events: none;
+}
+
+.interlude-glyph {
+  animation: interludeGlyphBloom 320ms var(--ease-silk) both;
+}
+
+.interlude-train-glide {
+  animation: interludeTrainGlide 0.95s ease-out both;
+}
+
+/* Spinning vinyl sound indicator */
+@keyframes vinylSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.vinyl-spinning {
+  animation: vinylSpin 7s linear infinite;
+}
+
+/* Subtle bottom swipe cue bounce */
+@keyframes gentleCue {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.72; }
+  50% { transform: translate3d(0, 5px, 0); opacity: 1; }
+}
+
+.swipe-cue {
+  animation: gentleCue 2.4s ease-in-out infinite;
+}
+
+/* Floating golden film bokeh motes */
+@keyframes dustFloat {
+  0% { transform: translate3d(0, 0, 0); opacity: 0.25; }
+  50% { transform: translate3d(18px, -28px, 0); opacity: 0.65; }
+  100% { transform: translate3d(-10px, -54px, 0); opacity: 0.20; }
+}
+
+.cinema-dust {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: dustFloat var(--dust-dur, 12s) ease-in-out var(--dust-delay, 0s) infinite alternate;
+}
+
+/* ===== Cinema Glass Surfaces & Controls ===== */
+.cinema-title-shadow {
+  text-shadow: 0 6px 34px rgba(6, 4, 14, 0.88), 0 2px 6px rgba(6, 4, 14, 0.92);
+}
+
+.cinema-subtitle-bar {
+  background: linear-gradient(135deg, rgba(16, 11, 28, 0.86) 0%, rgba(10, 7, 20, 0.80) 100%);
+  border: 1px solid rgba(252, 232, 186, 0.26);
+  box-shadow: 0 16px 36px -16px rgba(4, 2, 12, 0.72), inset 0 1px 0 rgba(252, 232, 186, 0.16);
+}
+
+.cinema-glass-card {
+  position: relative;
+  background: linear-gradient(160deg, rgba(20, 14, 34, 0.88) 0%, rgba(12, 9, 24, 0.82) 100%);
+  border: 1px solid rgba(252, 232, 186, 0.24);
+  box-shadow: 0 20px 48px -18px rgba(4, 2, 12, 0.78), inset 0 1px 0 rgba(252, 232, 186, 0.16);
+  transition: border-color 280ms var(--ease-silk);
+}
+
+.cinema-glass-card:hover {
+  border-color: rgba(252, 232, 186, 0.36);
+}
+
+/* 35mm Cinema Viewfinder Corner Brackets (breaks boxy SaaS rectangle feel!) */
+.cinema-film-frame {
+  position: relative;
+}
+.cinema-film-frame::before,
+.cinema-film-frame::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  border-color: rgba(252, 232, 186, 0.62);
+}
+.cinema-film-frame::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid;
+  border-left: 2px solid;
+  border-top-left-radius: 16px;
+}
+.cinema-film-frame::after {
+  right: -1px;
+  bottom: -1px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  border-bottom-right-radius: 16px;
+}
+
+/* Luminous warm gold bloom behind artistic calligraphy headlines */
+.cinema-art-glow {
+  text-shadow:
+    0 6px 34px rgba(6, 4, 14, 0.92),
+    0 0 28px rgba(252, 232, 186, 0.28),
+    0 2px 6px rgba(6, 4, 14, 0.96);
+}
+
+/* ===== Big-Tech Annual Report Physical Props & Atmospheric Worlds ===== */
+
+/* Living volumetric aurora orbs (pure soft radial gradients -> zero blur() GPU tax!) */
+@keyframes auroraFloatA {
+  0% { transform: translate3d(-4%, -3%, 0) scale(1); }
+  100% { transform: translate3d(5%, 4%, 0) scale(1.08); }
+}
+
+@keyframes auroraFloatB {
+  0% { transform: translate3d(5%, 4%, 0) scale(1.04); }
+  100% { transform: translate3d(-5%, -4%, 0) scale(0.96); }
+}
+
+.aurora-orb-a {
+  animation: auroraFloatA 16s ease-in-out infinite alternate;
+}
+
+.aurora-orb-b {
+  animation: auroraFloatB 19s ease-in-out infinite alternate;
+}
+
+/* Scene 3: Sunlit Morning Paper World + Swaying Leaf Shadow Gobo */
+.sunlit-paper-stage {
+  background:
+    radial-gradient(ellipse 90% 70% at 82% 14%, rgba(255, 224, 168, 0.56) 0%, transparent 62%),
+    radial-gradient(ellipse 75% 70% at 15% 88%, rgba(226, 200, 164, 0.42) 0%, transparent 60%),
+    linear-gradient(155deg, #FAF3E5 0%, #F2E7D3 52%, #E9DAC0 100%);
+  color: #2A1E15;
+}
+
+@keyframes leafShadowSway {
+  0% { transform: translate3d(0, 0, 0) rotate(-1.6deg) scale(1); }
+  50% { transform: translate3d(14px, 8px, 0) rotate(1.8deg) scale(1.03); }
+  100% { transform: translate3d(-6px, 4px, 0) rotate(-1deg) scale(1.01); }
+}
+
+.leaf-shadow-gobo {
+  animation: leafShadowSway 11s ease-in-out infinite alternate;
+  transform-origin: top right;
+  will-change: transform;
+}
+
+/* Tactile Tear-Off Daily Calendar Prop */
+.calendar-tear-sheet {
+  background: #FFFDF8;
+  color: #2A1E15;
+  border: 1px solid rgba(90, 64, 40, 0.16);
+  box-shadow:
+    0 24px 52px -18px rgba(68, 46, 24, 0.24),
+    0 4px 12px -4px rgba(68, 46, 24, 0.12);
+}
+
+/* Scene 4: Tactile 3D Stacked Polaroid Film Deck */
+.polaroid-frame {
+  background: linear-gradient(180deg, #FCF8F0 0%, #F5EFE2 100%);
+  color: #241C16;
+  box-shadow:
+    0 28px 64px -16px rgba(4, 2, 12, 0.78),
+    0 4px 16px -4px rgba(4, 2, 12, 0.45);
+  transition:
+    transform 460ms var(--ease-silk),
+    opacity 320ms var(--ease-silk);
+  will-change: transform, opacity;
+}
+
+@keyframes polaroidDealIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 18px, 0) rotate(4deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(-1.2deg) scale(1);
+  }
+}
+
+.polaroid-deal-in {
+  animation: polaroidDealIn 480ms var(--ease-silk) both;
+}
+
+/* Scene 2: Tactile Travel Postmark Stamp Ink Drop */
+@keyframes postmarkDrop {
+  0% {
+    opacity: 0;
+    transform: scale(1.38) rotate(-14deg);
+  }
+  100% {
+    opacity: 0.92;
+    transform: scale(1) rotate(-7deg);
+  }
+}
+
+.postmark-stamp {
+  animation: postmarkDrop 420ms var(--ease-silk) both;
+}
+
+/* Scene 7: Pre-baked Iridescent Foil Sheen moved purely via GPU transform (zero gradient repaint!) */
+.holo-aura-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 220ms var(--ease-silk);
+  box-shadow:
+    0 28px 64px -18px rgba(4, 2, 14, 0.82),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.holo-foil-sheen {
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 12%,
+    rgba(255, 180, 210, 0.16) 28%,
+    rgba(252, 232, 186, 0.24) 42%,
+    rgba(110, 231, 183, 0.16) 54%,
+    rgba(125, 211, 252, 0.22) 68%,
+    rgba(192, 132, 252, 0.18) 80%,
+    transparent 92%
+  );
+  opacity: 0.72;
+  transition: transform 240ms var(--ease-silk);
+}
+
+/* Scene 0: Slow Spinning Cinema Vinyl / Film Reel */
+@keyframes vinylTurntable {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.vinyl-turntable-spin {
+  animation: vinylTurntable 18s linear infinite;
+  will-change: transform;
+}
+
+.gold-cta-btn {
+  background: linear-gradient(180deg, #FCE6B0 0%, #EEB955 56%, #D79836 100%);
+  color: #1B1105;
+  box-shadow: 0 14px 36px -10px rgba(242, 186, 86, 0.62), inset 0 1px 0 rgba(255, 250, 232, 0.82);
+}
+
+.pressable {
+  transition:
+    transform 180ms var(--ease-cinema),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease,
+    box-shadow 220ms ease,
+    opacity 200ms ease;
+}
+.pressable:active {
+  transform: scale(0.972);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gold-cta-btn:hover {
+    transform: translate3d(0, -2px, 0);
+    box-shadow: 0 18px 42px -10px rgba(242, 186, 86, 0.80), inset 0 1px 0 rgba(255, 250, 232, 0.92);
+  }
+}
+
+.vermilion-seal {
+  background: linear-gradient(145deg, #B82E3A 0%, #861B26 100%);
+  border: 1.5px solid rgba(252, 224, 158, 0.72);
+  color: #FDE9BA;
+}
+
+/* Luminous Optical Arc Draw-on */
+@keyframes drawArc {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+.reunion-arc-path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: drawArc 1100ms var(--ease-cinema) both;
+}
+
+/* Thermal Finale Poster Receipt */
+.receipt-shell {
+  position: relative;
+  filter: drop-shadow(0 28px 44px rgba(4, 2, 10, 0.82));
+}
+
+.receipt-paper-body {
+  background-color: #FCF7EC;
+  color: #241D1A;
+  overflow: hidden;
+}
+
+.receipt-serrated-bottom {
+  height: 11px;
+  width: 100%;
+  background:
+    linear-gradient(135deg, var(--receipt-bg, #FCF7EC) 50%, transparent 50%) -5.5px 0 / 11px 11px repeat-x,
+    linear-gradient(225deg, var(--receipt-bg, #FCF7EC) 50%, transparent 50%) -5.5px 0 / 11px 11px repeat-x;
+}
+
+/* Collector Holographic Poster Foil Surface & Dynamic Specular Glare (tracks --gx / --gy!) */
+.holo-poster-surface {
+  background: linear-gradient(
+    162deg,
+    #FCF6FF 0%,
+    #EAF2FF 30%,
+    #FEF5E7 60%,
+    #F3EBFF 82%,
+    #F3EBFF 100%
+  );
+  color: #211730;
+  border-top: 1.5px solid rgba(154, 124, 226, 0.45);
+  border-left: 1.5px solid rgba(154, 124, 226, 0.45);
+  border-right: 1.5px solid rgba(154, 124, 226, 0.45);
+  border-bottom: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 24px 52px -16px rgba(72, 42, 132, 0.34);
+}
+
+.holo-specular-glare {
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 15%,
+    rgba(255, 130, 198, 0.24) 32%,
+    rgba(255, 232, 152, 0.28) 44%,
+    rgba(94, 234, 212, 0.24) 55%,
+    rgba(125, 211, 252, 0.28) 67%,
+    rgba(192, 132, 252, 0.24) 79%,
+    transparent 92%
+  );
+  transform: translate3d(calc(var(--gx, 0) * 32%), calc(var(--gy, 0) * 18%), 0);
+  transition: transform 220ms var(--ease-silk);
+}
+
+.world-midnight-finale {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 18%, rgba(244, 132, 83, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 80% 55% at 85% 88%, rgba(124, 88, 224, 0.20) 0%, transparent 65%),
+    linear-gradient(180deg, #120D20 0%, #090712 60%, #100B1B 100%);
+  color: #FFF8EC;
+}
+
+/* Drawer & Sheet Interruptible Transitions */
+.drawer-root {
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+  transition: visibility 0ms linear 320ms;
+}
+.drawer-root[data-open="true"] {
+  visibility: visible;
+  pointer-events: auto;
+  transition: visibility 0ms linear 0ms;
+}
+
+.drawer-backdrop {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+.drawer-backdrop[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer-panel {
+  transform: translate3d(100%, 0, 0);
+  transition: transform 320ms var(--ease-curtain);
+}
+.drawer-panel[data-open="true"] {
+  transform: translate3d(0, 0, 0);
+}
+
+@media (max-width: 640px) {
+  .drawer-panel {
+    transform: translate3d(0, 100%, 0);
+  }
+  .drawer-panel[data-open="true"] {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.toast-pill {
+  opacity: 0;
+  transform: translate3d(-50%, 14px, 0) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 220ms var(--ease-cinema),
+    transform 260ms var(--ease-cinema);
+}
+.toast-pill[data-open="true"] {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+  pointer-events: auto;
+}
+
+/* Reduced Motion Graceful Fallback */
+@media (prefers-reduced-motion: reduce) {
+  .cinema-backdrop-img,
+  .cinema-reel-track,
+  .cinema-reel-slot,
+  .stage-parallax-bg,
+  .stage-reveal-1,
+  .stage-reveal-2,
+  .stage-reveal-3,
+  .stage-reveal-4,
+  .stage-tx-portal-in,
+  .stage-tx-portal-out,
+  .stage-tx-stack-in,
+  .stage-tx-stack-out,
+  .stage-tx-pan-in,
+  .stage-tx-pan-out,
+  .stage-tx-iris-in,
+  .stage-tx-iris-out,
+  .stage-tx-sheet-in,
+  .stage-tx-sheet-out,
+  .stage-tx-finale-in,
+  .stage-tx-finale-out,
+  .care-chapter-fade,
+  .journey-chapter-glide,
+  .seal-breathe-ring,
+  .flip-reveal-enter,
+  .scene-jump-fade,
+  .cinema-shutter-flash,
+  .season-light-sweep,
+  .beat-1,
+  .beat-2,
+  .beat-3,
+  .beat-4,
+  .vinyl-spinning,
+  .swipe-cue,
+  .cinema-dust,
+  .reunion-arc-path,
+  .home-beacon-ring,
+  .rhythm-bar-grow,
+  .montage-season,
+  .montage-flight,
+  .montage-calendar,
+  .montage-polaroid,
+  .montage-reunion,
+  .montage-stage,
+  .montage-dot-fill,
+  .cinema-interlude,
+  .interlude-glyph,
+  .interlude-train-glide,
+  .season-backdrop-fade,
+  .cinema-ink-unit,
+  .liquid-plate-in,
+  .aurora-orb-a,
+  .aurora-orb-b,
+  .leaf-shadow-gobo,
+  .polaroid-deal-in,
+  .postmark-stamp,
+  .vinyl-turntable-spin {
+    animation: none !important;
+    clip-path: none !important;
+    transition: opacity 200ms ease !important;
+  }
+}

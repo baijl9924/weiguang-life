@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T19:51:00+08:00",
+  "title": "Design System: 微光慢账 · 2026 年度生活放映",
+  "extensions": {
+    "colorMeta": {
+      "cinema-void": {
+        "role": "neutral",
+        "displayName": "Cinema Void Stage",
+        "canonical": "#0C0914",
+        "tonalRamp": ["#07050C", "#0C0914", "#150F21", "#1B1429", "#2A2040", "#493B68", "#8B7DA8", "#DCD4ED"]
+      },
+      "gold-foil": {
+        "role": "primary",
+        "displayName": "Champagne Gold Foil",
+        "canonical": "#F2C46D",
+        "tonalRamp": ["#2A1B08", "#59390F", "#8F5F1D", "#C58F3E", "#E6B255", "#F2C46D", "#FCE8BA", "#FFF9EE"]
+      },
+      "badge-crimson": {
+        "role": "secondary",
+        "displayName": "Poster Crimson Velvet",
+        "canonical": "#6D1B30",
+        "tonalRamp": ["#240810", "#4A1221", "#6D1B30", "#962946", "#C24666", "#DE7A94", "#F2B8C7", "#FCE8EE"]
+      },
+      "badge-sapphire": {
+        "role": "secondary",
+        "displayName": "Poster Sapphire Bay",
+        "canonical": "#164672",
+        "tonalRamp": ["#061524", "#0D2B48", "#164672", "#2265A3", "#408AD1", "#74B2EB", "#B2D6F7", "#E6F2FD"]
+      },
+      "badge-emerald": {
+        "role": "secondary",
+        "displayName": "Poster Emerald Pine",
+        "canonical": "#155C4B",
+        "tonalRamp": ["#051B15", "#0C3B30", "#155C4B", "#21856D", "#43C59E", "#78DCB9", "#B4EED9", "#E6FAF3"]
+      },
+      "receipt-paper": {
+        "role": "neutral",
+        "displayName": "Thermal Ivory Paper",
+        "canonical": "#FCF7EC",
+        "tonalRamp": ["#241D1A", "#473D35", "#5A5046", "#8A7E71", "#B8AC9D", "#DED4C6", "#F3EBDC", "#FCF7EC"]
+      }
+    },
+    "typographyMeta": {
+      "hero-year": { "displayName": "Opening Monumental Year", "purpose": "Giant 2026 opening serif numeral and full-screen zero-spend hero figure." },
+      "display": { "displayName": "Dynamic Film Title", "purpose": "Seasonal headlines and personalized climax film title." },
+      "headline": { "displayName": "Scene Statement Headline", "purpose": "Single-sentence emotional thesis on each full-screen scene." },
+      "title": { "displayName": "Glass Card Headline", "purpose": "Merchant names, first-time titles, and reunion spots." },
+      "body": { "displayName": "CLREQ Narrative Copy", "purpose": "Poetic lines, quiet-day notes, and gentle care reflections." },
+      "mono": { "displayName": "Tabular Bill & Time Data", "purpose": "Dates, HH:mm timestamps, currency amounts, and arc ticks." }
+    },
+    "shadows": [
+      { "name": "cinema-glass", "value": "0 24px 60px -20px rgba(4, 2, 10, 0.78), inset 0 1px 0 rgba(255, 248, 232, 0.10)", "purpose": "Floating smoked glass story cards above full-bleed painted art." },
+      { "name": "gold-cta", "value": "0 14px 36px -10px rgba(242, 190, 86, 0.68), inset 0 1px 0 rgba(255, 252, 238, 0.78)", "purpose": "Primary screening entry and 9:16 poster save CTA." },
+      { "name": "receipt-drop", "value": "drop-shadow(0 28px 42px rgba(6, 3, 12, 0.72))", "purpose": "Serrated thermal movie-poster receipt floating above the twilight desk." }
+    ],
+    "motion": [
+      { "name": "cinema-ken-burns", "value": "22s ease-out forwards (scale 1.09 -> 1.02)", "purpose": "Gentle cinema camera pull-back across full-bleed paintings." },
+      { "name": "beat-rise", "value": "520ms cubic-bezier(0.22, 1, 0.36, 1) staggered 4 beats", "purpose": "Film subtitle cadence across hero, copy, card, and action." },
+      { "name": "rolling-number", "value": "760ms ease-out-expo via requestAnimationFrame", "purpose": "Annual figures rolling smoothly from 0 to real bill count." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Premiere Gold CTA Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary screening launch and 9:16 poster download button.",
+      "html": "<button class=\"ds-gold-btn\">开启年度放映 ▶</button>",
+      "css": ".ds-gold-btn { background: linear-gradient(180deg, #FCE3A1 0%, #EEB854 55%, #D99B38 100%); color: #1A1106; border: none; border-radius: 9999px; padding: 14px 28px; font-weight: 600; font-size: 15px; cursor: pointer; box-shadow: 0 14px 36px -10px rgba(242, 190, 86, 0.68), inset 0 1px 0 rgba(255, 252, 238, 0.78); transition: transform 180ms cubic-bezier(0.22,1,0.36,1), box-shadow 220ms ease; }"
+    },
+    {
+      "name": "Smoked Cinema Glass Card",
+      "kind": "card",
+      "refersTo": "cinema-glass-card",
+      "description": "Single-focus translucent twilight card layered over full-bleed painted film scenes.",
+      "html": "<div class=\"ds-glass-card\"><p>或许今天消费了晚风，或许正好抬头遇见了晚霞。</p></div>",
+      "css": ".ds-glass-card { background: rgba(18, 13, 30, 0.72); border: 1px solid rgba(252, 232, 186, 0.24); border-radius: 16px; padding: 24px 28px; color: #FFF9EE; backdrop-filter: blur(18px); box-shadow: 0 24px 60px -20px rgba(4, 2, 10, 0.78), inset 0 1px 0 rgba(255, 248, 232, 0.10); }"
+    },
+    {
+      "name": "Story Progress & Floating HUD",
+      "kind": "nav",
+      "description": "8-segment clickable story progress bar with vermilion seal, spinning vinyl audio toggle, and gold CSV CTA.",
+      "html": "<div class=\"ds-story-bar\"><span class=\"done\"></span><span class=\"active\"></span><span></span></div>",
+      "css": ".ds-story-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 16px; background: #0C0914; } .ds-story-bar span { height: 2.5px; border-radius: 999px; background: rgba(255,248,232,0.22); } .ds-story-bar .done, .ds-story-bar .active { background: #FCE8BA; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Full-Screen 8-Scene Annual Cinema (全屏八镜新海诚风年度生活放映)",
+    "overview": "一部参考网易云音乐年度报告、B站年度报告、支付宝年度账单与 WeFlow / gitstory-2025 节奏打造的 100dvh 全屏八镜个人年度生活电影：一镜一情绪、新海诚浓彩发光原画、Web Audio 温暖钢琴配乐、滚动大字数字、动态专属片名与可收藏 9:16 锯齿热敏电影海报。",
+    "keyCharacteristics": [
+      "一镜一情绪的 100dvh 全屏放映架构：片头 → 四季 → 留白 → 初遇 → 重逢 → 夜灯 → 片名 → 海报，共 8 镜逐拍揭晓。",
+      "电影声画一体：内置零外部依赖 Web Audio 温暖弱音钢琴配乐与滚动大字数字、Ken Burns 缓慢推镜。",
+      "动态年度电影片名与主角签：基于真实流水算法生成专属片名与人格签，并同步印入 9:16 海报。",
+      "真实克制与零上传铁律：零消费日诚实以“或许……”留白并支持原位改写，支付宝/微信 CSV 100% 本地解析。"
+    ],
+    "rules": [
+      { "name": "The Full-Bleed Luminous Scrim Rule", "body": "电影原画铺满整块 100dvh 银幕，文字压暗仅采用居中径向柔光渐变，保留四周画作光影层次。", "section": "colors" },
+      { "name": "The One-Focus-Per-Scene Rule", "body": "每一镜只承载一个核心情绪数据与至多一块半透明毛玻璃主卡，完整明细和导入流程收纳进右侧滑出抽屉。", "section": "layout" },
+      { "name": "The Serif Hero Numeral Rule", "body": "片头年份与年度情绪主数字一律使用衬线展示体配 tabular-nums，绝不用等宽体破坏电影片头气场。", "section": "typography" },
+      { "name": "The HTML-Over-SVG-Text Rule", "body": "响应式曲线与时间弧文字标签一律使用 HTML 渲染（移动端 >= 11px），禁止写死在大 viewBox SVG 内导致小屏缩水。", "section": "typography" }
+    ],
+    "dos": [
+      "Do 维持一镜一情绪的全屏 100dvh 电影节奏，把完整流水明细和表单收进滑出抽屉。",
+      "Do 遵守 W3C CLREQ 中文排版：DOM 自然短语断行，Canvas 落实行首标点禁则与末行防孤字。",
+      "Do 尊重 prefers-reduced-motion：停用 Ken Burns、鼠标视差、数字滚动与黑胶旋转。",
+      "Do 始终如实表述隐私能力（账单零上传 / 默认不向 AI 发送请求），零消费日坚持“或许……”并可改写。"
+    ],
+    "donts": [
+      "Don't 退回传统多页滚动卡片墙或素净米白博客风格，也不要添加红色超支警告或冷硬财务 KPI 仪表盘。",
+      "Don't 使用 transition: all / transition-all、渐变文字、标题上方英文眉题或大 viewBox SVG 内的极小文字。",
+      "Don't 上传原始账单明细至任何后端接口或编造未发生在流水中的消费经历。"
+    ]
+  }
+}

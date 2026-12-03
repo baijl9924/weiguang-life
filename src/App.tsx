@@ -211,7 +211,7 @@ export default function App() {
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const [developingOpen, setDevelopingOpen] = useState(false);
   const [curatorModalOpen, setCuratorModalOpen] = useState(false);
-  const [allowCloudCurator, setAllowCloudCurator] = useState(true);
+  const [allowCloudCurator, setAllowCloudCurator] = useState(false);
   const [curatingAi, setCuratingAi] = useState(false);
   const [cloudCurationReport, setCloudCurationReport] = useState<MemoryCurationReport | null>(null);
   const [restoredMerchants, setRestoredMerchants] = useState<Record<string, boolean>>({});
@@ -302,6 +302,12 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => {
       setToastOpen(false);
     }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return cinemaAudio.subscribe((_meta, playing) => {
+      setSoundOn(playing);
+    });
   }, []);
 
   useEffect(() => {
@@ -855,7 +861,7 @@ export default function App() {
     setSoundOn(started);
     setAutoPlay(false);
     setDevelopingOpen(true);
-    void runAiMemoryCuration(effectiveRecords, allowCloudCurator);
+    void runAiMemoryCuration(effectiveRecords, privacyMode === 'ai-summary' && allowCloudCurator);
   }, [effectiveRecords, allowCloudCurator, runAiMemoryCuration]);
 
   const handleFinishDeveloping = useCallback(() => {
@@ -867,14 +873,17 @@ export default function App() {
   const handleToggleCloudCurator = useCallback(
     (allow: boolean) => {
       setAllowCloudCurator(allow);
+      if (allow && privacyMode === 'local-only') {
+        setPrivacyMode('ai-summary');
+      }
       void runAiMemoryCuration(effectiveRecords, allow);
       showToast(
         allow
-          ? '已开启云端 AI 脱敏审片（仅发商户名，不发金额与日期）'
+          ? '已主动开启云端 AI 脱敏审片（同步切至脱敏 AI 模式，仅发商户名）'
           : '已切换为纯本地规则审片（零网络外发）'
       );
     },
-    [effectiveRecords, runAiMemoryCuration, showToast]
+    [effectiveRecords, privacyMode, runAiMemoryCuration, showToast]
   );
 
   const handleToggleRestoreMerchant = useCallback(
@@ -893,6 +902,7 @@ export default function App() {
   );
 
   const handleRerunCloudCurator = useCallback(() => {
+    setPrivacyMode('ai-summary');
     setAllowCloudCurator(true);
     void runAiMemoryCuration(effectiveRecords, true).then(() => {
       showToast('云端 AI 主编已重新审片完成');
@@ -1113,7 +1123,7 @@ export default function App() {
       setDrawerOpen(false);
       goToScene(0);
       setDevelopingOpen(true);
-      void runAiMemoryCuration(merged, allowCloudCurator);
+      void runAiMemoryCuration(merged, privacyMode === 'ai-summary' && allowCloudCurator);
 
       if (dualNow) {
         showToast(
@@ -1242,9 +1252,11 @@ export default function App() {
     (mode: PrivacyMode) => {
       setPrivacyMode(mode);
       if (mode === 'local-only') {
+        setAllowCloudCurator(false);
+        setCloudCurationReport(null);
         setAiWhisper(null);
         setAiCareNote(undefined);
-        showToast('已切换为纯本地模式（账单零上传）');
+        showToast('已切换为纯本地模式（账单零上传，已关闭云端审片）');
       } else {
         showToast('已开启本地双向脱敏润色模式（商户与金额 0 明文外发）');
         setAiLoading(true);

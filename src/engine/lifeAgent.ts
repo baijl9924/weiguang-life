@@ -876,7 +876,7 @@ export function buildProactiveSceneBrief(
 function anonymizeTextForLlm(
   raw: string,
   records: BillRecord[]
-): { masked: string; restore: (text: string) => string; maskedCount: number } {
+): { masked: string; restore: (text: string) => { text: string; intact: boolean }; maskedCount: number } {
   const dict = new Map<string, string>();
   let mIdx = 0;
   let aIdx = 0;
@@ -891,7 +891,7 @@ function anonymizeTextForLlm(
 
   // Also scrub any unquoted known ledger merchant names (e.g. subscription bullets or topShops) longest-first
   const uniqueMerchants = Array.from(
-    new Set(records.map((r) => r.merchantNormalized).filter((n) => n && n.length >= 3))
+    new Set(records.map((r) => r.merchantNormalized).filter((n) => n && n.length >= 2))
   ).sort((a, b) => b.length - a.length);
   for (const name of uniqueMerchants) {
     if (masked.includes(name)) {
@@ -916,12 +916,19 @@ function anonymizeTextForLlm(
     return token;
   });
 
-  const restore = (text: string) => {
+  const restore = (text: string): { text: string; intact: boolean } => {
     let out = text;
+    let intact = true;
     for (const [token, orig] of dict.entries()) {
+      if (!out.includes(token)) {
+        intact = false;
+      }
       out = out.split(token).join(orig);
     }
-    return out;
+    if (/\[(?:商户|金额|日期)\s*\d+\]/.test(out)) {
+      intact = false;
+    }
+    return { text: out, intact };
   };
 
   return { masked, restore, maskedCount: mIdx + aIdx + dIdx };
@@ -1351,33 +1358,28 @@ export async function runLifeAgentQuery(
     if (status.configured) {
       try {
         const { masked, restore, maskedCount } = anonymizeTextForLlm(finalAnswer, records);
-        const res = await fetch('./api/ai/chat/completions', {
+        const res = await fetch('./api/ai/task', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            temperature: 0.55,
-            messages: [
-              {
-                role: 'system',
-                content:
-                  '你是温暖懂生活的好帮手智能体「微光」。请将下方脱敏后的本地工具执行摘要润色成一段温暖、简洁、像懂生活的朋友一样的回复（110~175字），绝不说教。务必原封不动保留所有 [商户N]、[金额N]、[日期N] 占位符，绝不可改动或删除任何占位符。',
-              },
-              {
-                role: 'user',
-                content: `本地脱敏工具摘要：\n${masked}`,
-              },
-            ],
+            task: 'polish',
+            payload: { masked },
           }),
         });
         if (res.ok) {
           const data = await res.json();
-          const llmText = data?.choices?.[0]?.message?.content?.trim();
+          const llmText = String(data?.content || '').trim();
           if (llmText && llmText.length > 20) {
-            finalAnswer = restore(llmText);
-            usedLlm = true;
-            toolTrace.push(
-              `✓ 隐私脱敏网关：本地双向掩码 ${maskedCount} 处商户/金额/日期后润色并在端侧还原（0 明文外发）`
-            );
+            const restored = restore(llmText);
+            if (restored.intact) {
+              finalAnswer = restored.text;
+              usedLlm = true;
+              toolTrace.push(
+                `✓ 隐私脱敏网关：本地双向掩码 ${maskedCount} 处商户/金额/日期后润色并完整还原（0 明文外发）`
+              );
+            } else {
+              toolTrace.push('✓ 隐私脱敏校验：检测到云端润色改动占位符，已自动回退至本地精确结果');
+            }
           }
         }
       } catch {

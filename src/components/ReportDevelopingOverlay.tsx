@@ -68,6 +68,7 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
     }
   }, [readyToEnter]);
 
+  const yearStr = analysis.dateEnd.slice(0, 4) || String(new Date().getFullYear());
   if (!open) return null;
 
   const progressPct = readyToEnter
@@ -134,10 +135,10 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
         <div className="flex flex-col gap-2.5">
           <div>
             <p className="font-mono-num text-[10px] tracking-[0.14em] text-[#FCE8BA]/75">
-              DEVELOPING 2026 FILM · {progressPct}%
+              DEVELOPING {yearStr} FILM · {progressPct}%
             </p>
             <h2 className="font-brush mt-0.5 text-[24px] leading-[1.18] tracking-[0.04em] text-[#FFF9EE] sm:text-[26px]">
-              {readyToEnter ? '你的 2026 年度放映已洗印完成' : '正在替你慢慢洗印这一年的光影'}
+              {readyToEnter ? '你的 {yearStr} 年度放映已洗印完成' : '正在替你慢慢洗印这一年的光影'}
             </h2>
             {/* Smooth Progress Hairline */}
             <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/12">
@@ -295,7 +296,7 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
               : 'border border-[#FCE8BA]/45 bg-[#FCE8BA]/14 text-[#FCE8BA] hover:bg-[#FCE8BA]/24'
           }`}
         >
-          <span>{readyToEnter ? '洗印完成 · 拉开 2026 年度放映帷幕' : '正在显影中 · 也可现在直接进入'}</span>
+          <span>{readyToEnter ? '洗印完成 · 拉开 {yearStr} 年度放映帷幕' : '正在显影中 · 也可现在直接进入'}</span>
         </button>
       </div>
     </div>

@@ -3,6 +3,10 @@
  * Plays ONE warm, full-length CC0 1.0 pure instrumental piece ("End Scene Glow", ~3 min
  * gentle piano & soft strings from Open Lo-Fi) continuously from cover to finale —
  * zero mid-report track switching, zero crossfade clutter, just calm background warmth.
+ *
+ * Mobile/iOS hardened:
+ * - Detects read-only `HTMLAudioElement.volume` (iOS Safari) and skips broken volume fades.
+ * - Syncs `playing` state accurately with `el.play()` Promise rejection (autoplay policy).
  */
 
 export type SceneTrackId = 'theme';
@@ -31,8 +35,22 @@ export function resolveTrackIdForScene(_sceneIndex?: number): SceneTrackId {
 
 const TARGET_VOLUME = 0.54;
 
+function supportsVolumeControl(el: HTMLAudioElement): boolean {
+  try {
+    const prev = el.volume;
+    const probe = prev === 0.5 ? 0.51 : 0.5;
+    el.volume = probe;
+    const changed = Math.abs(el.volume - probe) < 0.02;
+    el.volume = prev;
+    return changed;
+  } catch {
+    return false;
+  }
+}
+
 class SingleTrackCinemaAudioEngine {
   private audio: HTMLAudioElement | null = null;
+  private volumeWritable: boolean | null = null;
   private playing = false;
   private fadeRaf: number | null = null;
   private visibilityBound = false;
@@ -59,15 +77,27 @@ class SingleTrackCinemaAudioEngine {
       if (!this.playing || !this.audio) return;
       if (document.hidden) {
         this.pausedByHidden = true;
-        this.fadeVolume(0, 320, () => {
-          if (this.pausedByHidden && this.audio) {
-            this.audio.pause();
-          }
-        });
+        if (this.volumeWritable) {
+          this.fadeVolume(0, 320, () => {
+            if (this.pausedByHidden && this.audio) {
+              this.audio.pause();
+            }
+          });
+        } else {
+          this.audio.pause();
+        }
       } else if (this.pausedByHidden) {
         this.pausedByHidden = false;
-        void this.audio.play().catch(() => {});
-        this.fadeVolume(TARGET_VOLUME, 650);
+        const p = this.audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            this.playing = false;
+            this.emit();
+          });
+        }
+        if (this.volumeWritable) {
+          this.fadeVolume(TARGET_VOLUME, 650);
+        }
       }
     });
   }
@@ -78,8 +108,11 @@ class SingleTrackCinemaAudioEngine {
     if (!this.audio) {
       const el = new Audio(SCENE_SOUNDTRACKS.theme.src);
       el.loop = true;
-      el.preload = 'auto';
-      el.volume = 0;
+      el.preload = 'metadata';
+      this.volumeWritable = supportsVolumeControl(el);
+      if (this.volumeWritable) {
+        el.volume = 0;
+      }
       this.audio = el;
     }
     return this.audio;
@@ -92,6 +125,10 @@ class SingleTrackCinemaAudioEngine {
     }
     const el = this.audio;
     if (!el) return;
+    if (!this.volumeWritable) {
+      onDone?.();
+      return;
+    }
     const startVol = el.volume;
     const startTime = performance.now();
 
@@ -125,9 +162,25 @@ class SingleTrackCinemaAudioEngine {
 
     this.playing = true;
     this.pausedByHidden = false;
-    el.volume = 0;
-    void el.play().catch(() => {});
-    this.fadeVolume(TARGET_VOLUME, 850);
+    if (this.volumeWritable) {
+      el.volume = 0;
+    }
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (this.playing && this.volumeWritable) {
+            this.fadeVolume(TARGET_VOLUME, 850);
+          }
+        })
+        .catch(() => {
+          // Roll back UI state if browser autoplay policy blocks playback
+          this.playing = false;
+          this.emit();
+        });
+    } else if (this.volumeWritable) {
+      this.fadeVolume(TARGET_VOLUME, 850);
+    }
     this.emit();
     return true;
   }
@@ -136,11 +189,15 @@ class SingleTrackCinemaAudioEngine {
     this.playing = false;
     this.pausedByHidden = false;
     if (this.audio) {
-      this.fadeVolume(0, 420, () => {
-        if (!this.playing && this.audio) {
-          this.audio.pause();
-        }
-      });
+      if (this.volumeWritable) {
+        this.fadeVolume(0, 420, () => {
+          if (!this.playing && this.audio) {
+            this.audio.pause();
+          }
+        });
+      } else {
+        this.audio.pause();
+      }
     }
     this.emit();
   }
@@ -164,6 +221,7 @@ class SingleTrackCinemaAudioEngine {
   public getDiagnostics() {
     return {
       playing: this.playing,
+      volumeWritable: this.volumeWritable,
       currentTrackId: 'theme' as SceneTrackId,
       targetTrackId: 'theme' as SceneTrackId,
       trackTitle: SCENE_SOUNDTRACKS.theme.titleCn,

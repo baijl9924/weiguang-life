@@ -8,36 +8,30 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, 'dist');
 const indexPath = path.join(distDir, 'index.html');
-const envCandidates = [
-  path.join(__dirname, '.env.server'),
-  path.resolve(__dirname, '../shiguang-zhimengji/.env.server'),
-];
+const envPath = path.join(__dirname, '.env.server');
 
 function loadEnvServer() {
   const loaded = {};
-  for (const p of envCandidates) {
-    try {
-      if (!fs.existsSync(p)) continue;
-      const raw = fs.readFileSync(p, 'utf8');
-      for (const line of raw.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        const eqIdx = trimmed.indexOf('=');
-        if (eqIdx <= 0) continue;
-        const key = trimmed.slice(0, eqIdx).trim();
-        let val = trimmed.slice(eqIdx + 1).trim();
-        if (
-          (val.startsWith('"') && val.endsWith('"')) ||
-          (val.startsWith("'") && val.endsWith("'"))
-        ) {
-          val = val.slice(1, -1);
-        }
-        if (!(key in loaded)) loaded[key] = val;
+  try {
+    if (!fs.existsSync(envPath)) return loaded;
+    const raw = fs.readFileSync(envPath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
       }
-      break;
-    } catch {
-      // continue to next candidate
+      if (!(key in loaded)) loaded[key] = val;
     }
+  } catch {
+    // Ignore unreadable local env file
   }
   return loaded;
 }
@@ -61,6 +55,13 @@ const OPENCODE_BASE_URL = getCfg(
 ).replace(/\/+$/, '');
 const OPENCODE_MODEL = getCfg('OPENCODE_MODEL', 'glm-5.3-flash');
 const OPENCODE_FALLBACK_MODEL = getCfg('OPENCODE_FALLBACK_MODEL', 'mimo-v2.6-flash');
+const TRUST_PROXY = getCfg('TRUST_PROXY', '0') === '1';
+const ALLOWED_ORIGINS = new Set(
+  String(getCfg('ALLOWED_ORIGINS', ''))
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -83,37 +84,177 @@ const MIME_TYPES = {
 };
 
 const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json']);
-const MAX_BODY_BYTES = 32768;
+const MAX_BODY_BYTES = 16_384;
 const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_REQS = 30;
+const RATE_MAX_REQS = 20;
+const MAX_TRACKED_IPS = 2000;
 const ipHits = new Map();
 
+// Periodic eviction to prevent unbounded memory growth
+const cleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [ip, timestamps] of ipHits.entries()) {
+    const fresh = timestamps.filter((ts) => now - ts < RATE_WINDOW_MS);
+    if (fresh.length === 0) ipHits.delete(ip);
+    else ipHits.set(ip, fresh);
+  }
+}, RATE_WINDOW_MS);
+cleanupTimer.unref();
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.loli.net; font-src 'self' https://cdn.jsdelivr.net https://gstatic.loli.net data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+};
+
+/**
+ * Server-owned task registry: clients NEVER control system prompts, model names,
+ * or raw message arrays. Prevents open-proxy abuse.
+ */
+const TASK_CONFIGS = {
+  whisper: {
+    maxInputChars: 1200,
+    maxTokens: 280,
+    temperature: 0.7,
+    system:
+      '你擅长温润平和的中文纸媒短句写作。严格返回合法 JSON 对象 {"whisper":"...","careNote":"..."}，不要附带任何 Markdown 代码块。',
+    buildUserPrompt: (payload) => {
+      const summary = String(payload?.summary || '').trim().slice(0, 1200);
+      if (!summary) return null;
+      return `你是一位温和、克制、有日系生活志编辑气质的朋友。请根据下面这份完全脱敏的个人生活节律摘要，写两段极简短的中文文字（绝不说教、绝不鸡汤、绝不编造摘要里没有的具体事件）：
+1. "whisper"：一句 45~65 字印在热敏小票底部的温柔寄语，肯定用户好好照顾自己的节奏；
+2. "careNote"：一句 35~55 字对深夜疲惫或持续订阅的轻松善意提醒。
+
+摘要：
+${summary}
+
+请只返回纯 JSON：{"whisper":"...","careNote":"..."}`;
+    },
+  },
+  curate: {
+    maxInputChars: 4000,
+    maxTokens: 600,
+    temperature: 0.25,
+    system:
+      '你是一位温柔克制、懂中国真实日常生活语境的年度报告情感主编。严格输出合法 JSON 对象，禁止 Markdown 包裹。',
+    buildUserPrompt: (payload) => {
+      const candidates = Array.isArray(payload?.candidates) ? payload.candidates.slice(0, 48) : [];
+      if (candidates.length === 0) return null;
+      const lines = candidates
+        .map((c) => {
+          const name = String(c?.name || '').trim().slice(0, 32);
+          const category = String(c?.category || '日常').trim().slice(0, 20);
+          const roles = Array.isArray(c?.roles)
+            ? c.roles.map((r) => String(r).slice(0, 16)).join('/')
+            : '';
+          return name ? `- ${name}（分类：${category}${roles ? `｜候选幕：${roles}` : ''}）` : '';
+        })
+        .filter(Boolean)
+        .join('\n');
+      if (!lines) return null;
+      return `你是《微光慢账》年度生活报告的情感主编。下面是一组已脱敏（不含金额、日期、流水）的候选商户名单。
+请凭真实生活常识审片：挑出哪些商户【不应该】放进温情治愈的「回忆杀」画面（例如打印复印、医院诊所药房体检、物业水电燃气话费宽带、快递驿站、通勤地铁公交、修车五金、还款税务房租保险、无意义二维码收款、纯工具会员等），同时保留有生活温度的小馆、咖啡、书店、旅行、电影、鲜花、礼物、甜品、聚餐。
+
+候选名单：
+${lines}
+
+请严格返回合法 JSON：
+{
+  "exclude": [{ "name": "必须与名单中商户名完全一致", "reason": "12~24字温柔克制的过滤理由" }],
+  "curatorSummary": "25~45字温和朋友口吻的审片说明",
+  "highlightQuote": "22~38字送给用户为热爱买单高光时刻的暖心批注"
+}`;
+    },
+  },
+  polish: {
+    maxInputChars: 2400,
+    maxTokens: 380,
+    temperature: 0.5,
+    system:
+      '你是温暖懂生活的好帮手智能体「微光」。请将下方脱敏后的本地工具执行摘要润色成一段温暖、简洁、像懂生活的朋友一样的回复（110~175字），绝不说教。务必原封不动保留所有 [商户N]、[金额N]、[日期N] 占位符，绝不可改动、增删或加空格。',
+    buildUserPrompt: (payload) => {
+      const masked = String(payload?.masked || '').trim().slice(0, 2400);
+      if (!masked) return null;
+      return `本地脱敏工具摘要：\n${masked}`;
+    },
+  },
+};
+
+function getClientIp(req) {
+  if (TRUST_PROXY) {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (xff) return xff;
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
 function isRateLimited(req) {
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  const ip = xff || req.socket.remoteAddress || 'unknown';
+  const ip = getClientIp(req);
   const now = Date.now();
   const recent = (ipHits.get(ip) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
   if (recent.length >= RATE_MAX_REQS) {
     ipHits.set(ip, recent);
     return true;
   }
+  if (!ipHits.has(ip) && ipHits.size >= MAX_TRACKED_IPS) {
+    // Evict oldest tracked IP entry to bound memory
+    const oldestKey = ipHits.keys().next().value;
+    if (oldestKey !== undefined) ipHits.delete(oldestKey);
+  }
   recent.push(now);
   ipHits.set(ip, recent);
+  return false;
+}
+
+function isAllowedOrigin(req) {
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+    return false;
+  }
+
+  const host = String(req.headers.host || '').toLowerCase();
+  const origin = String(req.headers.origin || '').toLowerCase();
+  const referer = String(req.headers.referer || '').toLowerCase();
+
+  const checkUrlHost = (rawUrl) => {
+    try {
+      const u = new URL(rawUrl);
+      if (ALLOWED_ORIGINS.size > 0 && ALLOWED_ORIGINS.has(u.origin.toLowerCase())) {
+        return true;
+      }
+      return Boolean(host) && u.host.toLowerCase() === host;
+    } catch {
+      return false;
+    }
+  };
+
+  if (origin) return checkUrlHost(origin);
+  if (referer) return checkUrlHost(referer);
+  // Reject cross-origin/scripted POST calls lacking same-origin browser metadata
   return false;
 }
 
 function sendJson(res, statusCode, payload) {
   const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
   res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
+    'Content-Length': String(Buffer.byteLength(body)),
   });
   res.end(body);
 }
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
+    const contentType = String(req.headers['content-type'] || '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      reject({ status: 415, message: 'Content-Type must be application/json' });
+      return;
+    }
     const chunks = [];
     let total = 0;
     let settled = false;
@@ -148,7 +289,7 @@ function readJsonBody(req) {
   });
 }
 
-async function callOpenCodeModel(modelName, body, sessionToken) {
+async function callOpenCodeModel(modelName, systemPrompt, userPrompt, temperature, maxTokens, sessionToken) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 16_000);
   try {
@@ -157,14 +298,17 @@ async function callOpenCodeModel(modelName, body, sessionToken) {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${OPENCODE_API_KEY}`,
-        'User-Agent': 'weiguang-life/1.0',
+        'User-Agent': 'weiguang-life/1.1',
         'x-opencode-session': `ses_weiguang_${sessionToken}`,
       },
       body: JSON.stringify({
         model: modelName,
-        temperature: typeof body.temperature === 'number' ? body.temperature : 0.72,
-        max_tokens: 900,
-        messages: body.messages,
+        temperature,
+        max_tokens: maxTokens,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
       }),
       signal: controller.signal,
     });
@@ -175,7 +319,11 @@ async function callOpenCodeModel(modelName, body, sessionToken) {
   }
 }
 
-async function handleAiCompletions(req, res) {
+async function handleAiTask(req, res) {
+  if (!isAllowedOrigin(req)) {
+    sendJson(res, 403, { error: 'Forbidden origin' });
+    return;
+  }
   if (!OPENCODE_API_KEY) {
     sendJson(res, 503, { error: 'Server AI proxy not configured' });
     return;
@@ -193,24 +341,53 @@ async function handleAiCompletions(req, res) {
     return;
   }
 
-  if (!Array.isArray(body?.messages) || body.messages.length === 0) {
-    sendJson(res, 400, { error: 'messages must be a non-empty array' });
+  const taskName = typeof body?.task === 'string' ? body.task : '';
+  const cfg = TASK_CONFIGS[taskName];
+  if (!cfg) {
+    sendJson(res, 400, { error: 'Unsupported AI task' });
+    return;
+  }
+
+  const userPrompt = cfg.buildUserPrompt(body?.payload);
+  if (!userPrompt) {
+    sendJson(res, 400, { error: 'Invalid or empty task payload' });
     return;
   }
 
   const sessionToken = crypto.randomBytes(6).toString('hex');
 
   try {
-    let result = await callOpenCodeModel(OPENCODE_MODEL, body, sessionToken);
+    let result = await callOpenCodeModel(
+      OPENCODE_MODEL,
+      cfg.system,
+      userPrompt,
+      cfg.temperature,
+      cfg.maxTokens,
+      sessionToken
+    );
     if (!result.ok && OPENCODE_FALLBACK_MODEL && OPENCODE_FALLBACK_MODEL !== OPENCODE_MODEL) {
-      result = await callOpenCodeModel(OPENCODE_FALLBACK_MODEL, body, sessionToken);
+      result = await callOpenCodeModel(
+        OPENCODE_FALLBACK_MODEL,
+        cfg.system,
+        userPrompt,
+        cfg.temperature,
+        cfg.maxTokens,
+        sessionToken
+      );
     }
-    res.writeHead(result.status, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    });
-    res.end(result.text);
+    if (!result.ok) {
+      sendJson(res, 502, { error: 'Upstream AI request failed' });
+      return;
+    }
+    let content = '';
+    try {
+      const parsed = JSON.parse(result.text);
+      content = String(parsed?.choices?.[0]?.message?.content || '').trim();
+    } catch {
+      sendJson(res, 502, { error: 'Invalid upstream AI response' });
+      return;
+    }
+    sendJson(res, 200, { content });
   } catch {
     sendJson(res, 502, { error: 'Upstream AI request failed' });
   }
@@ -230,10 +407,10 @@ function sendFile(req, res, filePath, isAsset, stat) {
     const total = stat.size;
     const range = req.headers.range;
     const baseHeaders = {
+      ...SECURITY_HEADERS,
       'Content-Type': contentType,
       'Cache-Control': cacheControl,
       'Accept-Ranges': 'bytes',
-      'X-Content-Type-Options': 'nosniff',
     };
     if (range) {
       const m = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
@@ -274,7 +451,7 @@ function sendFile(req, res, filePath, isAsset, stat) {
 
   fs.readFile(filePath, (err, data) => {
     if (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Internal Server Error');
       return;
     }
@@ -282,9 +459,9 @@ function sendFile(req, res, filePath, isAsset, stat) {
     const acceptEncoding = String(req.headers['accept-encoding'] || '');
     const useGzip = COMPRESSIBLE_EXTS.has(ext) && /\bgzip\b/i.test(acceptEncoding);
     const headers = {
+      ...SECURITY_HEADERS,
       'Content-Type': contentType,
       'Cache-Control': cacheControl,
-      'X-Content-Type-Options': 'nosniff',
     };
 
     if (useGzip) {
@@ -310,12 +487,12 @@ function sendFile(req, res, filePath, isAsset, stat) {
   });
 }
 
-function handleRequest(req, res) {
+export function handleRequest(req, res) {
   let pathname = '/';
   try {
     pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
   } catch {
-    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Bad Request');
     return;
   }
@@ -323,21 +500,24 @@ function handleRequest(req, res) {
   if (pathname === '/api/ai/status' && (req.method === 'GET' || req.method === 'HEAD')) {
     const payload = JSON.stringify({
       configured: Boolean(OPENCODE_API_KEY),
-      provider: 'OpenCode Go',
-      model: OPENCODE_MODEL,
     });
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'Content-Length': String(Buffer.byteLength(payload)),
-      'X-Content-Type-Options': 'nosniff',
     });
     res.end(req.method === 'HEAD' ? undefined : payload);
     return;
   }
 
-  if (pathname === '/api/ai/chat/completions' && req.method === 'POST') {
-    void handleAiCompletions(req, res);
+  if (pathname === '/api/ai/task' && req.method === 'POST') {
+    void handleAiTask(req, res);
+    return;
+  }
+
+  if (pathname === '/api/ai/chat/completions') {
+    sendJson(res, 410, { error: 'Raw chat proxy disabled; use task-scoped /api/ai/task' });
     return;
   }
 
@@ -347,7 +527,7 @@ function handleRequest(req, res) {
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(405, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');
     return;
   }
@@ -356,7 +536,7 @@ function handleRequest(req, res) {
   const normalizedRel = pathname.replace(/^\/+/, '');
   const resolved = path.resolve(distDir, normalizedRel);
   if (resolved !== distDir && !resolved.startsWith(distDir + path.sep)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
   }
@@ -373,26 +553,29 @@ function handleRequest(req, res) {
           sendFile(req, res, indexPath, false, idxStat);
           return;
         }
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Not Found');
       });
       return;
     }
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
   });
 }
 
-for (const port of LISTEN_PORTS) {
-  const server = http.createServer(handleRequest);
-  server.on('error', (err) => {
-    console.error(`[weiguang-life] Failed to bind 0.0.0.0:${port}:`, err.message);
-  });
-  server.listen(port, '0.0.0.0', () => {
-    console.log(
-      `[weiguang-life] Serving ${distDir} on http://0.0.0.0:${port}/ (AI proxy: ${
-        OPENCODE_API_KEY ? `enabled, model=${OPENCODE_MODEL}` : 'disabled'
-      })`
-    );
-  });
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  for (const port of LISTEN_PORTS) {
+    const server = http.createServer(handleRequest);
+    server.on('error', (err) => {
+      console.error(`[weiguang-life] Failed to bind 0.0.0.0:${port}:`, err.message);
+    });
+    server.listen(port, '0.0.0.0', () => {
+      console.log(
+        `[weiguang-life] Serving ${distDir} on http://0.0.0.0:${port}/ (AI proxy: ${
+          OPENCODE_API_KEY ? 'enabled (task-scoped)' : 'disabled'
+        })`
+      );
+    });
+  }
 }

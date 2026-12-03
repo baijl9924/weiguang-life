@@ -19,8 +19,6 @@ export async function checkServerAiStatus(): Promise<ServerAiStatus> {
     const data = (await res.json()) as ServerAiStatus;
     cachedStatus = {
       configured: Boolean(data.configured),
-      provider: data.provider,
-      model: data.model,
     };
     return cachedStatus;
   } catch {
@@ -57,34 +55,19 @@ export async function requestGentleRefinement(
     `持续扣费订阅项数：${analysis.subscriptions.length} 项`,
   ].join('\n');
 
-  const prompt = `你是一位温和、克制、有日系生活志编辑气质的朋友。请根据下面这份完全脱敏的个人生活节律摘要，写两段极简短的中文文字（绝不说教、绝不鸡汤、绝不编造摘要里没有的具体事件）：
-1. "whisper"：一句 45~65 字印在热敏小票底部的温柔寄语，肯定用户好好照顾自己的节奏；
-2. "careNote"：一句 35~55 字对深夜疲惫或持续订阅的轻松善意提醒。
-
-摘要：
-${summaryLines}
-
-请只返回纯 JSON：{"whisper":"...","careNote":"..."}`;
-
   try {
-    const res = await fetch('./api/ai/chat/completions', {
+    const res = await fetch('./api/ai/task', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        temperature: 0.72,
-        messages: [
-          {
-            role: 'system',
-            content: '你擅长温润平和的中文纸媒短句写作。严格返回合法 JSON，不要附带任何 Markdown 代码块。',
-          },
-          { role: 'user', content: prompt },
-        ],
+        task: 'whisper',
+        payload: { summary: summaryLines },
       }),
     });
 
     if (!res.ok) return { whisper: analysis.defaultWhisper };
     const data = await res.json();
-    const content: string = data?.choices?.[0]?.message?.content || '';
+    const content: string = data?.content || '';
     const jsonMatch = content.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return { whisper: analysis.defaultWhisper };
 
@@ -92,7 +75,6 @@ ${summaryLines}
     return {
       whisper: parsed.whisper?.trim() || analysis.defaultWhisper,
       careNote: parsed.careNote?.trim() || undefined,
-      model: status.model,
     };
   } catch {
     return { whisper: analysis.defaultWhisper };
@@ -110,16 +92,32 @@ export interface QuickNaturalNoteResult {
 /**
  * Parses a natural-language sentence ("阿宝一句话随手记") cleanly, stripping emotional lead-ins
  * like "被老板气哭买了杯 19 元热拿铁" -> merchant "热拿铁", amount ¥19.00.
+ * Handles AA split ("吃了 120 块火锅，我付了 60" -> ¥60) and ignores refund phrasing as glimmer.
  */
 export function parseNaturalQuickInput(input: string): QuickNaturalNoteResult {
   const trimmed = input.trim();
+
+  // If user explicitly mentions a refund/reimbursement, do not log as new spending
+  if (/(退款|退回|报销了|退了\s*\d)/.test(trimmed)) {
+    return {
+      kind: 'glimmer',
+      tag: '记下一笔回款',
+      text: trimmed,
+      amount: 0,
+    };
+  }
+
+  // Prefer user's actual share if AA / "我付了" / "实付" is explicitly mentioned
+  const selfPayMatch = trimmed.match(
+    /(?:我付了|实付|我出了|人均|AA后)\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|rmb)?/i
+  );
   const amountMatch =
+    selfPayMatch ||
     trimmed.match(/(?:花了|买了|付了|喝了|吃了|点了|花掉|¥|￥)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|rmb)/i) ||
     trimmed.match(/[¥￥]\s*(\d+(?:\.\d{1,2})?)/);
   const amount = amountMatch ? Number(amountMatch[1]) : 0;
 
   if (amount > 0) {
-    // Prefer the noun phrase immediately following the amount ("买了杯 19 元热拿铁" -> "热拿铁")
     const afterAmtMatch = trimmed.match(/\d+(?:\.\d{1,2})?\s*(?:元|块|rmb)?\s*(?:的)?\s*([\u4e00-\u9fa5A-Za-z0-9·]{2,14})/i);
     const afterLabel = afterAmtMatch?.[1]
       ?.replace(/^(买了|花了|喝了|吃了|点了|一杯|一碗|一份|一个|一顿|的)/, '')

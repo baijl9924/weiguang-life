@@ -259,50 +259,29 @@ export async function curateMemoriesWithCloudAi(
     return localReport;
   }
 
-  // Send ONLY clean merchant names & category/role tags — ZERO amounts, ZERO dates, ZERO PII
-  const compactList = candidates
-    .map((c) => `- ${c.name}（分类：${c.category}｜候选幕：${c.roles.join('/')}）`)
-    .join('\n');
-
-  const prompt = `你是《微光慢账》2026 年度生活报告的情感主编。下面是一组已经完全脱敏（不含金额、日期、流水）的候选商户名单。
-请凭真实生活常识审片：挑出哪些商户【不应该】放进温情、治愈的「回忆杀」画面（例如：打印复印图文店、医院诊所药房体检、物业水电燃气话费宽带、快递驿站、通勤地铁公交、修车五金、还款税务房租保险、无意义二维码收款、纯工具会员/超市机械采购等——避免出现“和打印店/医院久违重逢”的尴尬！），同时保留真正有生活温度的小馆、咖啡、书店、旅行、电影、鲜花、礼物、甜品、聚餐。
-
-候选名单：
-${compactList}
-
-请严格返回合法 JSON（不要 Markdown 代码块）：
-{
-  "exclude": [
-    { "name": "必须与名单中商户名完全一致", "reason": "12~24字温柔克制的过滤理由" }
-  ],
-  "curatorSummary": "25~45字温和朋友口吻的审片说明，告知用户已帮他避开哪些扫兴消费",
-  "highlightQuote": "22~38字送给用户「为热爱买单的高光时刻」的一句暖心批注"
-}`;
-
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 11_000);
 
   try {
-    const res = await fetch('./api/ai/chat/completions', {
+    const res = await fetch('./api/ai/task', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        temperature: 0.25,
-        messages: [
-          {
-            role: 'system',
-            content:
-              '你是一位温柔克制、懂中国真实日常生活语境的年度报告情感主编。严格输出合法 JSON 对象，禁止 Markdown 包裹。',
-          },
-          { role: 'user', content: prompt },
-        ],
+        task: 'curate',
+        payload: {
+          candidates: candidates.map((c) => ({
+            name: c.name,
+            category: c.category,
+            roles: c.roles,
+          })),
+        },
       }),
     });
 
     if (!res.ok) return localReport;
     const data = await res.json();
-    const content: string = data?.choices?.[0]?.message?.content || '';
+    const content: string = data?.content || '';
     const jsonMatch = content.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return localReport;
 

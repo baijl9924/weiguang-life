@@ -8,5 +8,14 @@ export default defineConfig({
   build: {
     target: 'es2020',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'motion-vendor': ['motion'],
+          'icons-vendor': ['lucide-react'],
+        },
+      },
+    },
   },
 });

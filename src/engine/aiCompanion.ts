@@ -2,29 +2,70 @@ import type { AiRefinement, LifeAnalysis, PrivacyMode } from '../types';
 
 export interface ServerAiStatus {
   configured: boolean;
-  provider?: string;
-  model?: string;
+  sessionToken?: string;
 }
 
 let cachedStatus: ServerAiStatus | null = null;
+let cachedAt = 0;
+const STATUS_CACHE_TTL_MS = 8 * 60 * 1000;
 
-export async function checkServerAiStatus(): Promise<ServerAiStatus> {
-  if (cachedStatus) return cachedStatus;
+export async function checkServerAiStatus(forceRefresh = false): Promise<ServerAiStatus> {
+  if (!forceRefresh && cachedStatus && Date.now() - cachedAt < STATUS_CACHE_TTL_MS) {
+    return cachedStatus;
+  }
   try {
     const res = await fetch('./api/ai/status', { method: 'GET' });
     if (!res.ok) {
       cachedStatus = { configured: false };
+      cachedAt = Date.now();
       return cachedStatus;
     }
     const data = (await res.json()) as ServerAiStatus;
     cachedStatus = {
       configured: Boolean(data.configured),
+      sessionToken: typeof data.sessionToken === 'string' ? data.sessionToken : undefined,
     };
+    cachedAt = Date.now();
     return cachedStatus;
   } catch {
     cachedStatus = { configured: false };
+    cachedAt = Date.now();
     return cachedStatus;
   }
+}
+
+export async function postServerAiTask(
+  task: 'whisper' | 'curate' | 'polish' | 'agent-plan',
+  payload: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; content: string }> {
+  const status = await checkServerAiStatus();
+  if (!status.configured || !status.sessionToken) {
+    return { ok: false, content: '' };
+  }
+
+  const doPost = async (token: string) =>
+    fetch('./api/ai/task', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-WG-Token': token,
+      },
+      signal,
+      body: JSON.stringify({ task, payload }),
+    });
+
+  let res = await doPost(status.sessionToken);
+  if (res.status === 401) {
+    const refreshed = await checkServerAiStatus(true);
+    if (!refreshed.configured || !refreshed.sessionToken) {
+      return { ok: false, content: '' };
+    }
+    res = await doPost(refreshed.sessionToken);
+  }
+  if (!res.ok) return { ok: false, content: '' };
+  const data = (await res.json()) as { content?: string };
+  return { ok: true, content: String(data?.content || '').trim() };
 }
 
 /**
@@ -40,12 +81,6 @@ export async function requestGentleRefinement(
     return { whisper: analysis.defaultWhisper };
   }
 
-  const status = await checkServerAiStatus();
-  if (!status.configured) {
-    return { whisper: analysis.defaultWhisper };
-  }
-
-  // Strictly anonymized thematic summary (zero PII, zero raw ledger)
   const summaryLines = [
     `时间跨度：${analysis.spanDays} 天`,
     `真实零消费安静日：${analysis.totalQuietDays} 天`,
@@ -56,18 +91,8 @@ export async function requestGentleRefinement(
   ].join('\n');
 
   try {
-    const res = await fetch('./api/ai/task', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        task: 'whisper',
-        payload: { summary: summaryLines },
-      }),
-    });
-
-    if (!res.ok) return { whisper: analysis.defaultWhisper };
-    const data = await res.json();
-    const content: string = data?.content || '';
+    const { ok, content } = await postServerAiTask('whisper', { summary: summaryLines });
+    if (!ok || !content) return { whisper: analysis.defaultWhisper };
     const jsonMatch = content.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return { whisper: analysis.defaultWhisper };
 
@@ -90,15 +115,21 @@ export interface QuickNaturalNoteResult {
 }
 
 /**
- * Parses a natural-language sentence ("阿宝一句话随手记") cleanly, stripping emotional lead-ins
- * like "被老板气哭买了杯 19 元热拿铁" -> merchant "热拿铁", amount ¥19.00.
- * Handles AA split ("吃了 120 块火锅，我付了 60" -> ¥60) and ignores refund phrasing as glimmer.
+ * Parses a natural-language sentence ("阿宝一句话随手记") cleanly:
+ * - Handles mixed refund + spend clauses ("退了 50 块押金，顺便买了杯 20 元咖啡" -> ¥20 咖啡)
+ * - Handles AA splits ("吃火锅花了 200，AA 制每人 100" -> ¥100 火锅; "3 个人吃了 120 块，我付了 40" -> ¥40)
+ * - Pure refund phrases stay as ¥0 glimmer notes.
  */
 export function parseNaturalQuickInput(input: string): QuickNaturalNoteResult {
   const trimmed = input.trim();
+  const clauses = trimmed
+    .split(/[，,。；;！!?\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-  // If user explicitly mentions a refund/reimbursement, do not log as new spending
-  if (/(退款|退回|报销了|退了\s*\d)/.test(trimmed)) {
+  // Separate refund clauses from spend clauses so mixed sentences don't drop real spending
+  const spendClauses = clauses.filter((c) => !/(退款|退回|报销了|退了\s*\d)/.test(c));
+  if (spendClauses.length === 0) {
     return {
       kind: 'glimmer',
       tag: '记下一笔回款',
@@ -107,33 +138,45 @@ export function parseNaturalQuickInput(input: string): QuickNaturalNoteResult {
     };
   }
 
-  // Prefer user's actual share if AA / "我付了" / "实付" is explicitly mentioned
-  const selfPayMatch = trimmed.match(
-    /(?:我付了|实付|我出了|人均|AA后)\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|rmb)?/i
+  const activeText = spendClauses.join('，');
+  const selfPayMatch = activeText.match(
+    /(?:我付了|实付|我出了|人均|每人|AA后|AA制(?:每人)?|摊下来)\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|rmb)?/i
   );
-  const amountMatch =
-    selfPayMatch ||
-    trimmed.match(/(?:花了|买了|付了|喝了|吃了|点了|花掉|¥|￥)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|rmb)/i) ||
-    trimmed.match(/[¥￥]\s*(\d+(?:\.\d{1,2})?)/);
-  const amount = amountMatch ? Number(amountMatch[1]) : 0;
+  const genericAmtMatch =
+    activeText.match(/(?:花了|买了|付了|喝了|吃了|点了|花掉|¥|￥)\s*(?:一[杯碗份个顿张盒])?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块|rmb)?/i) ||
+    activeText.match(/(\d+(?:\.\d{1,2})?)\s*(?:元|块|rmb)/i) ||
+    activeText.match(/[¥￥]\s*(\d+(?:\.\d{1,2})?)/);
+
+  const chosenMatch = selfPayMatch || genericAmtMatch;
+  const amount = chosenMatch ? Number(chosenMatch[1]) : 0;
 
   if (amount > 0) {
-    const afterAmtMatch = trimmed.match(/\d+(?:\.\d{1,2})?\s*(?:元|块|rmb)?\s*(?:的)?\s*([\u4e00-\u9fa5A-Za-z0-9·]{2,14})/i);
-    const afterLabel = afterAmtMatch?.[1]
+    // Extract noun phrase right after the currency amount (avoiding leading people-count digits like "3 个人")
+    const afterCurrencyMatch = activeText.match(
+      /(?:[¥￥]\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s*(?:元|块|rmb))\s*(?:的)?\s*([\u4e00-\u9fa5A-Za-z0-9·]{2,14})/i
+    );
+    const afterLabel = afterCurrencyMatch?.[1]
       ?.replace(/^(买了|花了|喝了|吃了|点了|一杯|一碗|一份|一个|一顿|的)/, '')
       .trim();
 
-    const fallbackLabel = trimmed
-      .replace(/^.*?(?:买了|花了|喝了|吃了|点了|去了|在)\s*(?:一杯|一碗|一份|一个|杯|碗|份|顿)?/u, '')
-      .replace(/(?:[¥￥]?\s*\d+(?:\.\d{1,2})?\s*(?:元|块|rmb)?)/gi, '')
-      .replace(/^[的了]\s*/, '')
+    const actionNounMatch = activeText.match(
+      /(?:吃|喝|买|点|去|逛|看)(?:了)?(?:一[杯碗份个顿场张盒])?\s*([\u4e00-\u9fa5A-Za-z·]{2,12})/
+    );
+    const actionLabel = actionNounMatch?.[1]
+      ?.replace(/(花了|付了|用了|一共|大概|左右|块|元).*$/, '')
       .trim();
 
-    const merchant = (afterLabel && afterLabel.length >= 2 ? afterLabel : fallbackLabel || '随手小记').slice(0, 16);
+    const candidate =
+      (afterLabel && afterLabel.length >= 2 && !/^(我付|实付|每人|人均|AA)/i.test(afterLabel)
+        ? afterLabel
+        : actionLabel && actionLabel.length >= 2
+          ? actionLabel
+          : '随手小记');
+
     return {
       kind: 'spend',
       tag: '日常开销',
-      merchant,
+      merchant: candidate.slice(0, 16),
       text: trimmed,
       amount,
     };

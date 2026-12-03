@@ -54,6 +54,8 @@ export interface BillRecord {
   id: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
+  timeSec?: string; // HH:mm:ss
+  orderHash?: string; // 32-bit FNV1a hash for safe re-import dedup
   merchant: string;
   merchantNormalized: string;
   item: string;

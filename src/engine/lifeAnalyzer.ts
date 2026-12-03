@@ -228,7 +228,7 @@ const FIRST_TIME_RULES: Array<{ re: RegExp; stamp: string; headline: (r: BillRec
 
 function parseDateMs(dateStr: string): number {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return Date.UTC(y || 2026, (m || 1) - 1, d || 1);
+  return Date.UTC(y || new Date().getFullYear(), (m || 1) - 1, d || 1);
 }
 
 function formatDateFromMs(ms: number): string {

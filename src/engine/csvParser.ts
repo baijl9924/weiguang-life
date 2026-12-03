@@ -1,11 +1,29 @@
 import type { BillRecord } from '../types';
 import { normalizeMerchant } from '../data/sampleLedger';
 
+export const MAX_BILL_FILE_BYTES = 15 * 1024 * 1024; // 15 MB safety ceiling
+
 export interface CsvParseResult {
   records: BillRecord[];
   detectedSource: 'alipay' | 'wechat' | 'manual';
   skippedCount: number;
+  refundsMatched?: number;
   warning?: string;
+}
+
+/**
+ * Non-reversible FNV-1a 32-bit hash for order IDs so we can dedupe exact re-imports
+ * without ever retaining raw transaction/order numbers in memory.
+ */
+function hashOrderId(raw: string): string | undefined {
+  const s = raw.trim();
+  if (!s || s === '/') return undefined;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 /**
@@ -25,18 +43,16 @@ export function decodeBillBytes(buffer: ArrayBuffer): string {
   }
 }
 
-function isExcelMagicBytes(buffer: ArrayBuffer): boolean {
+function isZipXlsxMagicBytes(buffer: ArrayBuffer): boolean {
   if (buffer.byteLength < 4) return false;
   const bytes = new Uint8Array(buffer, 0, 4);
-  // ZIP (.xlsx): 50 4B 03 04 ("PK\x03\x04")
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
-    return true;
-  }
-  // OLE2 Compound Binary (.xls): D0 CF 11 E0
-  if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
-    return true;
-  }
-  return false;
+  return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+}
+
+function isLegacyXlsMagicBytes(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 4) return false;
+  const bytes = new Uint8Array(buffer, 0, 4);
+  return bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
 }
 
 function parseDelimitedLine(line: string, delimiter: ',' | '\t'): string[] {
@@ -69,17 +85,17 @@ function parseLineAuto(line: string): string[] {
   return parseDelimitedLine(line, tabs > commas ? '\t' : ',');
 }
 
-function extractDateTime(raw: unknown): { date: string; time: string } | null {
+function extractDateTime(raw: unknown): { date: string; time: string; timeSec: string } | null {
   if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
     const y = raw.getFullYear();
     const m = String(raw.getMonth() + 1).padStart(2, '0');
     const d = String(raw.getDate()).padStart(2, '0');
     const hh = String(raw.getHours()).padStart(2, '0');
     const mm = String(raw.getMinutes()).padStart(2, '0');
-    return { date: `${y}-${m}-${d}`, time: `${hh}:${mm}` };
+    const ss = String(raw.getSeconds()).padStart(2, '0');
+    return { date: `${y}-${m}-${d}`, time: `${hh}:${mm}`, timeSec: `${hh}:${mm}:${ss}` };
   }
 
-  // Handle raw Excel serial dates (e.g. 46357.85383) if any cell wasn't formatted as string
   if (typeof raw === 'number' && raw > 35000 && raw < 65000) {
     const utcMs = Math.round((raw - 25569) * 86_400_000);
     const dt = new Date(utcMs);
@@ -89,29 +105,35 @@ function extractDateTime(raw: unknown): { date: string; time: string } | null {
       const d = String(dt.getUTCDate()).padStart(2, '0');
       const hh = String(dt.getUTCHours()).padStart(2, '0');
       const mm = String(dt.getUTCMinutes()).padStart(2, '0');
-      return { date: `${y}-${m}-${d}`, time: `${hh}:${mm}` };
+      const ss = String(dt.getUTCSeconds()).padStart(2, '0');
+      return { date: `${y}-${m}-${d}`, time: `${hh}:${mm}`, timeSec: `${hh}:${mm}:${ss}` };
     }
   }
 
   const cleaned = String(raw ?? '').trim().replace(/\//g, '-');
-  // Standard YYYY-MM-DD HH:mm(:ss)
-  const isoMatch = cleaned.match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2}))?/);
+  const isoMatch = cleaned.match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (isoMatch) {
-    const [, y, m, d, hh = '12', mm = '00'] = isoMatch;
+    const [, y, m, d, hh = '12', mm = '00', ss = '00'] = isoMatch;
+    const hPad = hh.padStart(2, '0');
+    const mPad = mm.padStart(2, '0');
+    const sPad = ss.padStart(2, '0');
     return {
       date: `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`,
-      time: `${hh.padStart(2, '0')}:${mm.padStart(2, '0')}`,
+      time: `${hPad}:${mPad}`,
+      timeSec: `${hPad}:${mPad}:${sPad}`,
     };
   }
 
-  // SheetJS US short-date fallback (M-D-YY HH:mm)
-  const usMatch = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{2})(?:[ T]+(\d{1,2}):(\d{2}))?/);
+  const usMatch = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (usMatch) {
-    const [, m, d, yy, hh = '12', mm = '00'] = usMatch;
-    const y = `20${yy}`;
+    const [, m, d, yy, hh = '12', mm = '00', ss = '00'] = usMatch;
+    const hPad = hh.padStart(2, '0');
+    const mPad = mm.padStart(2, '0');
+    const sPad = ss.padStart(2, '0');
     return {
-      date: `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`,
-      time: `${hh.padStart(2, '0')}:${mm.padStart(2, '0')}`,
+      date: `20${yy}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`,
+      time: `${hPad}:${mPad}`,
+      timeSec: `${hPad}:${mPad}:${sPad}`,
     };
   }
 
@@ -128,9 +150,17 @@ function parseAmount(raw: unknown): number {
 
 const EXCLUDE_MERCHANT_RE = /(余额宝|零钱通|花呗还款|信用卡还款|理财|基金|转账给自己|亲情卡自动|备用金|零钱提现|零钱充值)/;
 
+interface PendingRefund {
+  date: string;
+  merchantNormalized: string;
+  amount: number;
+}
+
 /**
- * Shared row-matrix parser for Alipay / WeChat bills (works identically for CSV, TSV, XLSX, XLS).
- * Drops account numbers, order IDs, income, neutral transfers, and failed/refunded items immediately.
+ * Shared row-matrix parser for Alipay / WeChat bills (works identically for CSV, TSV, XLSX).
+ * - Drops raw account numbers and order IDs immediately (keeps only 32-bit FNV1a hash for safe dedup).
+ * - Preserves second-level timestamps (`timeSec`) so same-minute double charges are never lost.
+ * - Keeps "部分退款" spend rows and offsets standalone refund rows against matching spend rows.
  */
 export function parseBillRows(rows: unknown[][]): CsvParseResult {
   if (rows.length === 0) {
@@ -188,8 +218,10 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
   const idxDir = colIndex(['收/支']);
   const idxAmount = colIndex(['金额(元)', '金额（元）', '金额']);
   const idxStatus = colIndex(['交易状态', '当前状态']);
+  const idxOrderId = colIndex(['交易订单号', '交易单号', '商户订单号', '商户单号']);
 
   const records: BillRecord[] = [];
+  const refunds: PendingRefund[] = [];
   let skippedCount = 0;
 
   for (let i = headerIdx + 1; i < rows.length; i++) {
@@ -200,17 +232,7 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
     }
 
     const dir = idxDir >= 0 ? String(cols[idxDir] ?? '').trim() : '支出';
-    if (dir && dir !== '支出') {
-      skippedCount++;
-      continue;
-    }
-
     const status = idxStatus >= 0 ? String(cols[idxStatus] ?? '').trim() : '';
-    if (status && /(关闭|退款|失败|撤回|退回)/.test(status)) {
-      skippedCount++;
-      continue;
-    }
-
     const dt = extractDateTime(cols[idxTime]);
     const amount = parseAmount(cols[idxAmount]);
     if (!dt || !Number.isFinite(amount) || amount <= 0) {
@@ -221,9 +243,36 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
     const merchantRaw = idxMerchant >= 0 ? String(cols[idxMerchant] ?? '').trim() : '';
     const itemRaw = idxItem >= 0 ? String(cols[idxItem] ?? '').trim() : '';
     const categoryRaw = (idxType >= 0 ? String(cols[idxType] ?? '').trim() : '') || '日常消费';
-
     const cleanMerchant =
       merchantRaw && merchantRaw !== '/' ? merchantRaw : itemRaw && itemRaw !== '/' ? itemRaw : '日常小店';
+    const normMerchant = normalizeMerchant(cleanMerchant).slice(0, 32);
+
+    // Collect standalone refund rows (income / neutral rows containing 退款/退回) for net-spend offset
+    const isRefundRow =
+      dir !== '支出' &&
+      /(退款|退回)/.test(`${status} ${categoryRaw} ${itemRaw}`);
+    if (isRefundRow) {
+      refunds.push({
+        date: dt.date,
+        merchantNormalized: normMerchant,
+        amount: Math.round(amount * 100) / 100,
+      });
+      skippedCount++;
+      continue;
+    }
+
+    if (dir && dir !== '支出') {
+      skippedCount++;
+      continue;
+    }
+
+    // Drop fully cancelled/failed/fully-refunded rows, but KEEP "部分退款" so net amount can be offset!
+    const isPartialRefund = /部分退款/.test(status);
+    if (status && !isPartialRefund && /(关闭|全额退款|已退款|退款成功|失败|撤回|退回)/.test(status)) {
+      skippedCount++;
+      continue;
+    }
+
     if (
       EXCLUDE_MERCHANT_RE.test(cleanMerchant) ||
       EXCLUDE_MERCHANT_RE.test(itemRaw) ||
@@ -233,12 +282,15 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
       continue;
     }
 
+    const rawOrderId = idxOrderId >= 0 ? String(cols[idxOrderId] ?? '') : '';
     records.push({
       id: `${detectedSource}-${i}-${dt.date}`,
       date: dt.date,
       time: dt.time,
+      timeSec: dt.timeSec,
+      orderHash: hashOrderId(rawOrderId),
       merchant: cleanMerchant.slice(0, 42),
-      merchantNormalized: normalizeMerchant(cleanMerchant).slice(0, 32),
+      merchantNormalized: normMerchant,
       item: (itemRaw && itemRaw !== '/' ? itemRaw : cleanMerchant).slice(0, 56),
       category: categoryRaw.slice(0, 20),
       amount: Math.round(amount * 100) / 100,
@@ -246,12 +298,44 @@ export function parseBillRows(rows: unknown[][]): CsvParseResult {
     });
   }
 
-  records.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+  // Offset standalone refunds against matching spend records (same normalized merchant, within 30 days)
+  let refundsMatched = 0;
+  for (const rf of refunds) {
+    const rfMs = Date.parse(`${rf.date}T00:00:00Z`);
+    let bestIdx = -1;
+    let bestDiff = Infinity;
+    for (let j = 0; j < records.length; j++) {
+      const rec = records[j];
+      if (rec.merchantNormalized !== rf.merchantNormalized) continue;
+      if (rec.amount < rf.amount - 0.01) continue;
+      const recMs = Date.parse(`${rec.date}T00:00:00Z`);
+      const diff = rfMs - recMs;
+      if (diff >= -86_400_000 && diff <= 30 * 86_400_000 && Math.abs(diff) < bestDiff) {
+        bestDiff = Math.abs(diff);
+        bestIdx = j;
+      }
+    }
+    if (bestIdx >= 0) {
+      const target = records[bestIdx];
+      const net = Math.round((target.amount - rf.amount) * 100) / 100;
+      refundsMatched++;
+      if (net <= 0.01) {
+        records.splice(bestIdx, 1);
+      } else {
+        target.amount = net;
+      }
+    }
+  }
+
+  records.sort((a, b) =>
+    `${a.date} ${a.timeSec || a.time}`.localeCompare(`${b.date} ${b.timeSec || b.time}`)
+  );
 
   return {
     records,
     detectedSource,
     skippedCount,
+    refundsMatched,
     warning:
       records.length === 0
         ? '未解析到有效支出记录，请确认账单文件包含已完成的“支出”明细。'
@@ -274,7 +358,6 @@ export function parseBillCsvText(text: string): CsvParseResult {
     return parsed;
   }
 
-  // Fallback to casual pasted lines
   const pasted = parseCasualPastedLines(text);
   if (pasted.length > 0) {
     return { records: pasted, detectedSource: 'manual', skippedCount: 0 };
@@ -285,28 +368,36 @@ export function parseBillCsvText(text: string): CsvParseResult {
 
 /**
  * Unified local-only file parser supporting:
- * - WeChat Pay `.xlsx` / `.xls` workbooks (lazy-loads SheetJS purely in browser memory)
+ * - WeChat Pay `.xlsx` workbooks via `read-excel-file` (zero-CVE, browser-native)
  * - Alipay `.csv` (GB18030 / UTF-8) & `.tsv` / `.txt`
+ * Enforces a 15 MB safety ceiling before reading into memory.
  */
 export async function parseBillFile(file: File): Promise<CsvParseResult> {
-  const buffer = await file.arrayBuffer();
-  const looksLikeExcel = /\.(xlsx|xls)$/i.test(file.name) || isExcelMagicBytes(buffer);
+  if (file.size > MAX_BILL_FILE_BYTES) {
+    return {
+      records: [],
+      detectedSource: 'alipay',
+      skippedCount: 0,
+      warning: '文件超过 15 MB 安全上限，请按年度或分季度导出账单后再导入。',
+    };
+  }
 
-  if (looksLikeExcel) {
-    const XLSX = await import('xlsx');
-    const wb = XLSX.read(buffer, { type: 'array', cellDates: false });
-    const firstSheetName = wb.SheetNames[0];
-    if (!firstSheetName) {
-      return { records: [], detectedSource: 'wechat', skippedCount: 0, warning: 'Excel 工作簿中未找到数据表。' };
-    }
-    const sheet = wb.Sheets[firstSheetName];
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-      header: 1,
-      raw: false,
-      dateNF: 'yyyy-mm-dd hh:mm:ss',
-      defval: '',
-    });
-    return parseBillRows(rows);
+  const buffer = await file.arrayBuffer();
+
+  if (/\.xls$/i.test(file.name) || isLegacyXlsMagicBytes(buffer)) {
+    return {
+      records: [],
+      detectedSource: 'wechat',
+      skippedCount: 0,
+      warning: '出于浏览器安全考虑，暂不支持旧版二进制 .xls，请在 Excel/WPS 另存为 .xlsx 或 .csv 后导入。',
+    };
+  }
+
+  const looksLikeXlsx = /\.xlsx$/i.test(file.name) || isZipXlsxMagicBytes(buffer);
+  if (looksLikeXlsx) {
+    const { readSheet } = await import('read-excel-file/browser');
+    const rows = await readSheet(file);
+    return parseBillRows(rows as unknown[][]);
   }
 
   const decoded = decodeBillBytes(buffer);
@@ -324,19 +415,21 @@ export function parseCasualPastedLines(text: string): BillRecord[] {
 
   lines.forEach((line, idx) => {
     const m = line.match(
-      /^(?:(\d{4})[-./])?(\d{1,2})[-./月](\d{1,2})日?(?:\s+(\d{1,2}:\d{2}))?\s+(.+?)\s+[¥￥]?(\d+(?:\.\d{1,2})?)\s*元?$/
+      /^(?:(\d{4})[-./])?(\d{1,2})[-./月](\d{1,2})日?(?:\s+(\d{1,2}:\d{2})(?::(\d{2}))?)?\s+(.+?)\s+[¥￥]?(\d+(?:\.\d{1,2})?)\s*元?$/
     );
     if (!m) return;
-    const [, yStr, moStr, dStr, timeStr = '18:30', label, amtStr] = m;
+    const [, yStr, moStr, dStr, timeStr = '18:30', secStr = '00', label, amtStr] = m;
     const y = yStr ? Number(yStr) : yearNow;
     const date = `${y}-${moStr.padStart(2, '0')}-${dStr.padStart(2, '0')}`;
     const amount = Number(amtStr);
     if (!Number.isFinite(amount) || amount <= 0) return;
     const clean = label.trim();
+    const normTime = timeStr.length === 4 ? `0${timeStr}` : timeStr;
     records.push({
       id: `manual-${Date.now()}-${idx}`,
       date,
-      time: timeStr.length === 4 ? `0${timeStr}` : timeStr,
+      time: normTime,
+      timeSec: `${normTime}:${secStr}`,
       merchant: clean,
       merchantNormalized: normalizeMerchant(clean),
       item: clean,
@@ -350,29 +443,46 @@ export function parseCasualPastedLines(text: string): BillRecord[] {
 }
 
 /**
- * Merge records from WeChat + Alipay + manual entries into one deduplicated timeline.
- * Exact duplicates (same date, time, amount, normalized merchant) are collapsed cleanly.
+ * Merge records from WeChat + Alipay + manual entries into one timeline.
+ * - Exact same `orderHash` is always deduplicated (prevents re-importing the same file twice).
+ * - Cross-source duplicates with exact second-level timestamp + amount + normalized merchant are collapsed.
+ * - NEVER collapses two distinct rows from the SAME source in the same minute, preserving genuine double-charge alerts!
  */
 export function mergeBillSources(lists: BillRecord[][]): {
   records: BillRecord[];
   dedupedCount: number;
 } {
-  const seen = new Set<string>();
+  const seenOrderHashes = new Set<string>();
+  const seenCrossSource = new Map<string, BillRecord['source']>();
   const merged: BillRecord[] = [];
   let dedupedCount = 0;
 
   for (const list of lists) {
     for (const r of list) {
-      const key = `${r.date}|${r.time}|${r.amount.toFixed(2)}|${r.merchantNormalized}`;
-      if (seen.has(key)) {
+      if (r.orderHash) {
+        const orderKey = `${r.source}|${r.orderHash}`;
+        if (seenOrderHashes.has(orderKey)) {
+          dedupedCount++;
+          continue;
+        }
+        seenOrderHashes.add(orderKey);
+      }
+
+      const crossKey = `${r.date}|${r.timeSec || r.time}|${r.amount.toFixed(2)}|${r.merchantNormalized}`;
+      const existingSource = seenCrossSource.get(crossKey);
+      if (existingSource && existingSource !== r.source) {
         dedupedCount++;
         continue;
       }
-      seen.add(key);
+      if (!existingSource) {
+        seenCrossSource.set(crossKey, r.source);
+      }
       merged.push(r);
     }
   }
 
-  merged.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+  merged.sort((a, b) =>
+    `${a.date} ${a.timeSec || a.time}`.localeCompare(`${b.date} ${b.timeSec || b.time}`)
+  );
   return { records: merged, dedupedCount };
 }

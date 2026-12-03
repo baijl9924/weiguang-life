@@ -22,11 +22,11 @@ interface ReportDevelopingOverlayProps {
 }
 
 const PREVIEW_FRAMES = [
-  { src: './art/season-spring.jpg', label: '四季窗景' },
-  { src: './art/care-cafe-scene.jpg', label: '偏爱老店' },
-  { src: './art/care-midnight-scene.jpg', label: '深夜亮灯' },
-  { src: './art/journey-wander-scene.jpg', label: '跨城足迹' },
-  { src: './art/highlight-treat-scene.jpg', label: '高光犒赏' },
+  { src: './art/season-spring.webp', label: '四季窗景' },
+  { src: './art/care-cafe-scene.webp', label: '偏爱老店' },
+  { src: './art/care-midnight-scene.webp', label: '深夜亮灯' },
+  { src: './art/journey-wander-scene.webp', label: '跨城足迹' },
+  { src: './art/highlight-treat-scene.webp', label: '高光犒赏' },
 ];
 
 export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = ({
@@ -69,6 +69,15 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
   }, [readyToEnter]);
 
   const yearStr = analysis.dateEnd.slice(0, 4) || String(new Date().getFullYear());
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onFinish();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onFinish]);
+
   if (!open) return null;
 
   const progressPct = readyToEnter

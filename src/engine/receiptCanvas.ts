@@ -91,8 +91,8 @@ export async function renderReceiptPosterDataUrl(
 
   // 1. Finish-Specific Editorial Backdrop
   const [deskImg, panoramaImg] = await Promise.all([
-    loadImage('./art/desk-receipt-bg.jpg'),
-    loadImage('./art/prologue-panorama.jpg'),
+    loadImage('./art/desk-receipt-bg.webp'),
+    loadImage('./art/prologue-panorama.webp'),
   ]);
 
   if (isHolo) {

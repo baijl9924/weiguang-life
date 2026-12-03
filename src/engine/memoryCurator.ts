@@ -9,7 +9,7 @@
  */
 
 import type { BillRecord, MemoryCurationReport, MemoryExclusionItem } from '../types';
-import { checkServerAiStatus } from './aiCompanion';
+import { checkServerAiStatus, postServerAiTask } from './aiCompanion';
 
 interface LocalExclusionRule {
   pattern: RegExp;
@@ -254,7 +254,14 @@ export async function curateMemoriesWithCloudAi(
     return localReport;
   }
 
-  const candidates = extractSanitizedMemoryCandidates(records);
+  // Strip locally known sensitive/utilitarian merchants (medical, property, utilities, residential)
+  // BEFORE anything is ever sent to Cloud AI so sensitive names never leave the browser.
+  const localExcludedNames = new Set(localReport.excluded.map((e) => e.merchant));
+  const SENSITIVE_LOCAL_RE =
+    /(医院|诊所|卫生院|药房|药店|药业|门诊|口腔|妇幼|体检|医保|物业|小区|社区服务|居委|街道办|公安|政务|税务|法院|社保|公积金|燃气|供暖|水务|电网)/;
+  const candidates = extractSanitizedMemoryCandidates(records).filter(
+    (c) => !localExcludedNames.has(c.name) && !SENSITIVE_LOCAL_RE.test(c.name)
+  );
   if (candidates.length === 0) {
     return localReport;
   }
@@ -263,25 +270,19 @@ export async function curateMemoriesWithCloudAi(
   const timeoutId = window.setTimeout(() => controller.abort(), 11_000);
 
   try {
-    const res = await fetch('./api/ai/task', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        task: 'curate',
-        payload: {
-          candidates: candidates.map((c) => ({
-            name: c.name,
-            category: c.category,
-            roles: c.roles,
-          })),
-        },
-      }),
-    });
+    const { ok, content } = await postServerAiTask(
+      'curate',
+      {
+        candidates: candidates.map((c) => ({
+          name: c.name,
+          category: c.category,
+          roles: c.roles,
+        })),
+      },
+      controller.signal
+    );
 
-    if (!res.ok) return localReport;
-    const data = await res.json();
-    const content: string = data?.content || '';
+    if (!ok || !content) return localReport;
     const jsonMatch = content.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return localReport;
 
@@ -335,7 +336,6 @@ export async function curateMemoriesWithCloudAi(
         parsed.curatorSummary?.trim() ||
         `云端 AI 主编已审片完成，替你把 ${excluded.length} 项不适合放进回忆杀的日常杂项移回查账明细。`,
       usedCloudAi: true,
-      model: status.model,
       highlightQuote: parsed.highlightQuote?.trim() || localReport.highlightQuote,
     };
   } catch {

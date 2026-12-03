@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
   BillExplorerFilter,
@@ -65,14 +65,14 @@ import { CinemaScenes } from './components/CinemaScenes';
 import { CinemaInterlude } from './components/CinemaInterlude';
 import { AgentCopilotPanel } from './components/AgentCopilotPanel';
 import { type ParticleTheme } from './components/CinemaParticles';
-import { SeasonLedgerSheet } from './components/SeasonLedgerSheet';
-import { BillExplorerSheet } from './components/BillExplorerSheet';
-import { IntakeDrawer } from './components/IntakeDrawer';
+const SeasonLedgerSheet = lazy(() => import('./components/SeasonLedgerSheet').then((m) => ({ default: m.SeasonLedgerSheet })));
+const BillExplorerSheet = lazy(() => import('./components/BillExplorerSheet').then((m) => ({ default: m.BillExplorerSheet })));
+const IntakeDrawer = lazy(() => import('./components/IntakeDrawer').then((m) => ({ default: m.IntakeDrawer })));
 import {
   MOOD_LINE_OPTIONS,
   ReportDevelopingOverlay,
 } from './components/ReportDevelopingOverlay';
-import { MemoryCuratorModal } from './components/MemoryCuratorModal';
+const MemoryCuratorModal = lazy(() => import('./components/MemoryCuratorModal').then((m) => ({ default: m.MemoryCuratorModal })));
 
 const STORAGE_KEY = 'weiguang_life_state_v3';
 
@@ -106,18 +106,18 @@ function loadPersistedState(): PersistedUserState {
 }
 
 const PRELOAD_ART_URLS = [
-  './art/prologue-panorama.jpg',
-  './art/season-spring.jpg',
-  './art/season-summer.jpg',
-  './art/season-autumn.jpg',
-  './art/season-winter.jpg',
-  './art/care-cafe-scene.jpg',
-  './art/care-midnight-scene.jpg',
-  './art/journey-wander-scene.jpg',
-  './art/first-times-hero.jpg',
-  './art/reunion-shop-scene.jpg',
-  './art/highlight-treat-scene.jpg',
-  './art/desk-receipt-bg.jpg',
+  './art/prologue-panorama.webp',
+  './art/season-spring.webp',
+  './art/season-summer.webp',
+  './art/season-autumn.webp',
+  './art/season-winter.webp',
+  './art/care-cafe-scene.webp',
+  './art/care-midnight-scene.webp',
+  './art/journey-wander-scene.webp',
+  './art/first-times-hero.webp',
+  './art/reunion-shop-scene.webp',
+  './art/highlight-treat-scene.webp',
+  './art/desk-receipt-bg.webp',
 ];
 
 function getParticleTheme(
@@ -280,7 +280,20 @@ export default function App() {
     });
   }, [isSample, samplePersona, wechatRecords, alipayRecords, manualRecords, recordOverrides]);
 
+  // Progressive art preloading: only fetch images for current + next scene instead of all 12 at once
   useEffect(() => {
+    const startIdx = Math.min(sceneIndex, PRELOAD_ART_URLS.length - 1);
+    const urls = PRELOAD_ART_URLS.slice(startIdx, startIdx + 2);
+    urls.forEach((url) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+    });
+  }, [sceneIndex]);
+
+  useEffect(() => {
+    // Only persist sample-mode preferences; real-bill session state stays strictly in volatile memory
+    if (!isSample) return;
     try {
       const payload: PersistedUserState = {
         samplePersona,
@@ -293,7 +306,7 @@ export default function App() {
     } catch {
       // Ignore storage quota errors in private browsing
     }
-  }, [samplePersona, glimmers, customQuietNotes, markedSubs, customFilmTitle]);
+  }, [isSample, samplePersona, glimmers, customQuietNotes, markedSubs, customFilmTitle]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -313,20 +326,9 @@ export default function App() {
   useEffect(() => {
     checkServerAiStatus().then((st) => {
       setAiAvailable(st.configured);
-      setAiModel(st.model);
+      setAiModel(undefined);
     });
-    const preloadTimer = window.setTimeout(() => {
-      PRELOAD_ART_URLS.forEach((url) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = url;
-        if (typeof img.decode === 'function') {
-          img.decode().catch(() => {});
-        }
-      });
-    }, 350);
     return () => {
-      window.clearTimeout(preloadTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (stageTxTimerRef.current) window.clearTimeout(stageTxTimerRef.current);
       if (parallaxRafRef.current) cancelAnimationFrame(parallaxRafRef.current);
@@ -646,8 +648,22 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (interactionLocked) return;
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (
+        e.key === ' ' &&
+        (tag === 'BUTTON' || tag === 'A' || Boolean(target?.closest('button, a, [role="button"]')))
+      ) {
+        return;
+      }
 
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault();
@@ -862,7 +878,7 @@ export default function App() {
     setAutoPlay(false);
     setDevelopingOpen(true);
     void runAiMemoryCuration(effectiveRecords, privacyMode === 'ai-summary' && allowCloudCurator);
-  }, [effectiveRecords, allowCloudCurator, runAiMemoryCuration]);
+  }, [effectiveRecords, privacyMode, allowCloudCurator, runAiMemoryCuration]);
 
   const handleFinishDeveloping = useCallback(() => {
     setDevelopingOpen(false);
@@ -1563,7 +1579,8 @@ export default function App() {
         </p>
       </aside>
 
-      <SeasonLedgerSheet
+      <Suspense fallback={null}>
+          <SeasonLedgerSheet
         open={ledgerSheetOpen}
         analysis={analysis}
         activeSeason={activeSeason}
@@ -1571,8 +1588,10 @@ export default function App() {
         onToggleManualFirst={handleToggleManualFirst}
         onClose={() => setLedgerSheetOpen(false)}
       />
+          </Suspense>
 
-      <BillExplorerSheet
+      <Suspense fallback={null}>
+          <BillExplorerSheet
         open={billExplorerOpen}
         records={effectiveRecords}
         analysis={analysis}
@@ -1580,8 +1599,10 @@ export default function App() {
         onClose={() => setBillExplorerOpen(false)}
         onDownloadCleanCsv={handleDownloadCleanCsv}
       />
+          </Suspense>
 
-      <IntakeDrawer
+      <Suspense fallback={null}>
+          <IntakeDrawer
         open={drawerOpen}
         initialTab={drawerTab}
         isSample={isSample}
@@ -1600,8 +1621,10 @@ export default function App() {
         onClearLocalData={handleClearLocalData}
         onChangePrivacyMode={handleChangePrivacyMode}
       />
+          </Suspense>
 
-      <MemoryCuratorModal
+      <Suspense fallback={null}>
+          <MemoryCuratorModal
         open={curatorModalOpen}
         report={activeCurationReport}
         restoredMerchants={restoredMerchants}
@@ -1610,6 +1633,7 @@ export default function App() {
         onRerunCloudAi={handleRerunCloudCurator}
         onClose={() => setCuratorModalOpen(false)}
       />
+          </Suspense>
 
       <div
         role="status"

@@ -52,19 +52,19 @@ import { MidnightAnalogClock, SunlitLeafShadows } from './CinemaProps';
 
 const SEASON_ART: Record<SeasonId, { src: string; alt: string }> = {
   spring: {
-    src: './art/season-spring.jpg',
+    src: './art/season-spring.webp',
     alt: '春日晨光木窗台，玻璃瓶里的珊瑚色郁金香与窗外樱花河畔',
   },
   summer: {
-    src: './art/season-summer.jpg',
+    src: './art/season-summer.webp',
     alt: '夏日海边法式蓝木窗外碧青大海与冰咖啡木桌',
   },
   autumn: {
-    src: './art/season-autumn.jpg',
+    src: './art/season-autumn.webp',
     alt: '秋日绚烂晚霞下的老街拐角，金黄银杏与红枫映着暖灯小面馆',
   },
   winter: {
-    src: './art/season-winter.jpg',
+    src: './art/season-winter.webp',
     alt: '冬夜飘雪木窗边的暖黄台灯，热气腾腾的粗陶茶杯与燕麦色羊毛围巾',
   },
 };
@@ -575,7 +575,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           {/* Framed Panoramic Window Still */}
           <div className="stage-reveal-2 relative mt-3 h-[126px] w-full overflow-hidden rounded-2xl shadow-[0_16px_34px_-14px_rgba(68,38,18,0.28)] sm:mt-3.5 sm:h-[154px]">
             <img
-              src="./art/prologue-panorama.jpg"
+              src="./art/prologue-panorama.webp"
               alt="四季木窗全景画卷"
               width={1376}
               height={768}
@@ -897,7 +897,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           }`}
         >
           <img
-            src="./art/care-cafe-scene.jpg"
+            src="./art/care-cafe-scene.webp"
             alt=""
             decoding="async"
             className="cinema-backdrop-img h-full w-full object-cover opacity-[0.26] mix-blend-soft-light"
@@ -910,7 +910,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           }`}
         >
           <img
-            src="./art/care-midnight-scene.jpg"
+            src="./art/care-midnight-scene.webp"
             alt=""
             decoding="async"
             className="cinema-backdrop-img h-full w-full object-cover opacity-[0.34]"
@@ -1180,7 +1180,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         {/* Dynamic Per-Chapter Atmospheric Backdrop */}
         {activeJourneyChapter === 'wander' && (
           <CinemaBackdrop
-            src="./art/journey-wander-scene.jpg"
+            src="./art/journey-wander-scene.webp"
             alt="暮色列车车窗外的跨海大桥与温暖远城灯火"
             particleTheme="starlight"
             isActive={isActive}
@@ -1190,7 +1190,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
         {activeJourneyChapter === 'firsts' && (
           <CinemaBackdrop
-            src="./art/first-times-hero.jpg"
+            src="./art/first-times-hero.webp"
             alt="仲夏夜海湾上空盛放的烟花"
             particleTheme="fireworks"
             isActive={isActive}
@@ -1200,7 +1200,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
         {activeJourneyChapter === 'reunions' && (
           <CinemaBackdrop
-            src="./art/reunion-shop-scene.jpg"
+            src="./art/reunion-shop-scene.webp"
             alt="蓝调雨夜里透出暖黄灯光的街角咖啡馆"
             particleTheme="rain"
             isActive={isActive}
@@ -1875,7 +1875,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[68px] pb-[max(68px,9.5dvh)]`}
       >
         <CinemaBackdrop
-          src="./art/highlight-treat-scene.jpg"
+          src="./art/highlight-treat-scene.webp"
           alt="金色黄昏海边栈道、远方摩天轮与向日葵花束礼物"
           particleTheme="fireflies"
           isActive={isActive}
@@ -2962,7 +2962,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           <button
             type="button"
             onClick={() => onRevealFinale(true)}
-            aria-label="轻点翻开你的 2026 年度片名"
+            aria-label={`轻点翻开你的 ${yearStr} 年度片名`}
             className="stage-reveal-2 pressable group relative mt-5 flex w-full max-w-[300px] flex-col items-center overflow-hidden rounded-[28px] border border-white/80 bg-white/85 px-6 py-9 shadow-[0_28px_64px_-20px_rgba(72,44,120,0.34)]"
           >
             <span
@@ -3040,7 +3040,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 )}
                 <div className="relative h-[94px] w-full overflow-hidden">
                   <img
-                    src="./art/prologue-panorama.jpg"
+                    src="./art/prologue-panorama.webp"
                     alt="四季电影剧照横幅"
                     width={1376}
                     height={768}

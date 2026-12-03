@@ -60,7 +60,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
   const [tab, setTab] = useState<'glimmer' | 'import' | 'privacy'>(initialTab);
   const [selectedTag, setSelectedTag] = useState<string>(GLIMMER_TAGS[0]);
   const [glimmerText, setGlimmerText] = useState('');
-  const [glimmerDate, setGlimmerDate] = useState('2026-10-18');
+  const [glimmerDate, setGlimmerDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [pasteText, setPasteText] = useState('');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);

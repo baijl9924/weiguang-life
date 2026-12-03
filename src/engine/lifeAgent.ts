@@ -8,8 +8,7 @@ import type {
   RecurringSubscription,
 } from '../types';
 import type { PosterFinishId } from './receiptCanvas';
-import { checkServerAiStatus } from './aiCompanion';
-
+import { checkServerAiStatus , postServerAiTask} from './aiCompanion';
 export interface AgentAction {
   id: string;
   label: string;
@@ -584,7 +583,7 @@ function deriveExplorerFilterFromQuery(
 }
 
 /**
- * Proactive Scene-Aware Agent Emergence (Strictly Aligned with the 7-Scene Map 0..6):
+ * Proactive Scene-Aware Agent Emergence (Strictly Aligned with the 8-Scene Map 0..7):
  * 0: 启封 | 1: 四季 | 2: 照顾 | 3: 足迹 | 4: 留白 | 5: 省心 | 6: 终幕
  */
 export function buildProactiveSceneBrief(
@@ -873,7 +872,7 @@ export function buildProactiveSceneBrief(
  * Masks ALL quoted merchant names, exact ¥ amounts, and MM-DD dates BEFORE sending any
  * optional refinement request to an external LLM, then restores exact values locally in browser memory!
  */
-function anonymizeTextForLlm(
+export function anonymizeTextForLlm(
   raw: string,
   records: BillRecord[]
 ): { masked: string; restore: (text: string) => { text: string; intact: boolean }; maskedCount: number } {
@@ -881,17 +880,23 @@ function anonymizeTextForLlm(
   let mIdx = 0;
   let aIdx = 0;
   let dIdx = 0;
+  let tIdx = 0;
 
-  let masked = raw.replace(/「([^」]{1,28})」/g, (full) => {
+  // Scrub quoted merchant/topic strings without length truncation
+  let masked = raw.replace(/「([^」]+)」/g, (full) => {
     mIdx += 1;
     const token = `[商户${mIdx}]`;
     dict.set(token, full);
     return token;
   });
 
-  // Also scrub any unquoted known ledger merchant names (e.g. subscription bullets or topShops) longest-first
+  // Scrub BOTH raw merchant and normalized merchant names (length >= 2) longest-first
   const uniqueMerchants = Array.from(
-    new Set(records.map((r) => r.merchantNormalized).filter((n) => n && n.length >= 2))
+    new Set(
+      records
+        .flatMap((r) => [r.merchant, r.merchantNormalized])
+        .filter((n): n is string => Boolean(n) && n.length >= 2)
+    )
   ).sort((a, b) => b.length - a.length);
   for (const name of uniqueMerchants) {
     if (masked.includes(name)) {
@@ -909,9 +914,25 @@ function anonymizeTextForLlm(
     return token;
   });
 
+  // Scrub full ISO dates YYYY-MM-DD BEFORE MM-DD so years never leak
+  masked = masked.replace(/\b\d{4}[-.]\d{1,2}[-.]\d{1,2}\b/g, (full) => {
+    dIdx += 1;
+    const token = `[日期${dIdx}]`;
+    dict.set(token, full);
+    return token;
+  });
+
   masked = masked.replace(/\b\d{2}[-.]\d{2}\b/g, (full) => {
     dIdx += 1;
     const token = `[日期${dIdx}]`;
+    dict.set(token, full);
+    return token;
+  });
+
+  // Scrub timestamps HH:mm(:ss)
+  masked = masked.replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, (full) => {
+    tIdx += 1;
+    const token = `[时间${tIdx}]`;
     dict.set(token, full);
     return token;
   });
@@ -925,29 +946,35 @@ function anonymizeTextForLlm(
       }
       out = out.split(token).join(orig);
     }
-    if (/\[(?:商户|金额|日期)\s*\d+\]/.test(out)) {
+    if (/\[(?:商户|金额|日期|时间)\s*\d+\]/.test(out)) {
       intact = false;
     }
     return { text: out, intact };
   };
 
-  return { masked, restore, maskedCount: mIdx + aIdx + dIdx };
+  return { masked, restore, maskedCount: mIdx + aIdx + dIdx + tIdx };
 }
 
 /**
- * TRUE Multi-Intent Privacy-Preserving Tool-Calling Agent Executor (7-Scene Map 0..6):
+ * TRUE Multi-Intent Privacy-Preserving Tool-Calling Agent Executor (8-Scene Map 0..7):
  * - Detects ALL intents in a compound query (no mutually-exclusive if/else dropping intents!)
  * - Executes real local read tools + duplicate charge audit + weekly budget + bi-directional UI mutations!
  * - Renders inline visual charts (12-month bar chart / category breakdown) right inside replies!
  * - Uses Bidirectional Local Placeholder Masking when ai-summary mode is on (0 raw merchants/amounts sent!).
  */
+export interface AgentHistoryTurn {
+  role: 'user' | 'agent';
+  text: string;
+}
+
 export async function runLifeAgentQuery(
   query: string,
   records: BillRecord[],
   analysis: LifeAnalysis,
   markedSubs: Record<string, boolean>,
   privacyMode: PrivacyMode,
-  mutations: AgentMutationCallbacks
+  mutations: AgentMutationCallbacks,
+  history: AgentHistoryTurn[] = []
 ): Promise<AgentReply> {
   const q = query.trim();
   const id = `agent-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -960,38 +987,92 @@ export async function runLifeAgentQuery(
   let inlineChart: AgentInlineChart | undefined;
   let effectiveMarkedSubs: Record<string, boolean> = { ...markedSubs };
 
-  // === INTENT DETECTION (Non-exclusive! Zero bare-"花" or bare-"饮" false hijacks!) ===
-  const wantsMarkSubs =
-    /(全选|勾上|勾选|帮我关|替我关|全部关|标为关)/.test(q) && /(续费|订阅|会员)/.test(q);
+  // === HYBRID TOOL PLANNING: Real LLM Function Calling (when AI mode is enabled) + Deterministic Local Fallback ===
+  const hasMutationNegation = /(不要|别|不用|先不|莫要|千万别|暂不).{0,10}(全选|勾上|勾选|帮我关|替我关|全部关|标为关|关掉|取消|切换|换|改)/.test(q);
   const quietEditMatch = q.match(
     /(?:把\s*)?(\d{1,2})[.\-月](\d{1,2})日?\s*(?:的?\s*留白日?)?\s*(?:改成|改写成|写上|记录为)\s*[“"「]?([^”"」]+)[”"」]?/
   );
-  const wantsPosterFinish =
-    /(海报|材质|质感|背景|皮肤).*(暗夜|黑金|全息|镭射|暖纸|胶片)|(暗夜|黑金|全息|镭射|暖纸).*(海报|质感)/.test(
-      q
-    );
-  const wantsFilmTitle = /(换|改|切换).{0,5}(片名|电影名)|片名换成/.test(q);
   const wantsQuickLog = /(?:帮我记|记一笔|记下来)\s*(.+)/.exec(q);
 
-  const wantsDuplicates = /(重复扣款|扣重|重复扣|双倍扣|漏退款|同日重复|查重)/.test(q);
+  let plannedTools: Array<{ name: string; args: Record<string, unknown> }> | null = null;
+  let plannerNegated = hasMutationNegation;
+
+  if (privacyMode === 'ai-summary' && !quietEditMatch && !wantsQuickLog) {
+    try {
+      const planRes = await postServerAiTask('agent-plan', {
+        query: q,
+        history: history.slice(-4).map((h) => ({ role: h.role, text: h.text.slice(0, 120) })),
+      });
+      if (planRes.ok && planRes.content) {
+        const parsedPlan = JSON.parse(planRes.content) as {
+          tools?: Array<{ name: string; args?: Record<string, unknown> }>;
+          negated?: boolean;
+        };
+        if (parsedPlan.negated) plannerNegated = true;
+        if (Array.isArray(parsedPlan.tools) && parsedPlan.tools.length > 0) {
+          plannedTools = parsedPlan.tools.map((t) => ({ name: t.name, args: t.args || {} }));
+          toolTrace.push(
+            `✓ LLM Function-Calling 规划器选中工具：[${plannedTools.map((t) => t.name).join(', ')}]`
+          );
+        }
+      }
+    } catch {
+      // Fall back cleanly to local deterministic intent planner
+    }
+  }
+
+  const hasPlanned = (name: string) => Boolean(plannedTools?.some((t) => t.name === name));
+
+  const wantsMarkSubs =
+    !plannerNegated &&
+    (hasPlanned('batch_mark_subs') ||
+      (/(全选|勾上|勾选|帮我关|替我关|全部关|标为关)/.test(q) && /(续费|订阅|会员)/.test(q)));
+  const wantsPosterFinish =
+    !plannerNegated &&
+    (hasPlanned('set_poster_finish') ||
+      /(海报|材质|质感|背景|皮肤).*(暗夜|黑金|全息|镭射|暖纸|胶片)|(暗夜|黑金|全息|镭射|暖纸).*(海报|质感)/.test(
+        q
+      ));
+  const wantsFilmTitle =
+    !plannerNegated &&
+    (hasPlanned('select_film_title') || /(换|改|切换).{0,5}(片名|电影名)|片名换成/.test(q));
+
+  const wantsDuplicates =
+    hasPlanned('audit_duplicates') || /(重复扣款|扣重|重复扣|双倍扣|漏退款|同日重复|查重)/.test(q);
   const wantsOpenExplorer =
+    hasPlanned('open_explorer') ||
     /(查账台|全账单|翻账单|查明细|看明细|打开明细|搜索账单|查账(?!重))/.test(q);
   const wantsExportCsv =
+    hasPlanned('export_csv') ||
     /(导出\s*csv|合并账单|导出表格|导出\s*excel|\.csv|表格|excel)/i.test(q);
   const wantsExportMd =
+    hasPlanned('export_md') ||
     /(markdown|\.md|复盘文档|复盘报告|年度复盘|完整报告)/i.test(q) ||
     (/导出/.test(q) && !wantsExportCsv && !/(ics|日历|海报|图)/i.test(q));
 
-  const wantsAnomalies = /(最贵|大额|异常|花在哪|消费结构|占比|前几|最大一笔|大头)/.test(q);
-  const wantsMonthly = /(月度|每月|哪个月|曲线|趋势|柱状图|花超|波动|总支出|一共花)/.test(q);
-  const wantsSubs = /(日历|提醒|ics|续费|订阅|会员|包月|退订|取消订阅|关闭续费)/i.test(q);
+  const wantsAnomalies =
+    hasPlanned('detect_anomalies') || /(最贵|大额|异常|花在哪|消费结构|占比|前几|最大一笔|大头)/.test(q);
+  const wantsMonthly =
+    hasPlanned('analyze_monthly_trend') ||
+    (!/留白|安静日/.test(q) && /(月度|每月|哪个月|曲线|趋势|柱状图|花超|波动|总支出|一共花)/.test(q));
+  const wantsSubs =
+    hasPlanned('audit_subscriptions') ||
+    (!plannerNegated && /(日历|提醒|ics|续费|订阅|会员|包月|退订|取消订阅|关闭续费)/.test(q));
   const wantsSavings =
+    hasPlanned('simulate_savings') ||
     /(省钱|省下|攒钱|预算|周预算|每周自由|刚性|弹性|规划|下个月|下月|目标|少花)/.test(q);
-  const wantsNight = /(深夜|熬夜|加班|晚上|最晚|夜宵)/.test(q);
+  const wantsNight =
+    hasPlanned('analyze_late_night') || /(深夜|熬夜|加班|晚上|最晚|夜宵)/.test(q);
   const wantsTopic =
-    /(咖啡|奶茶|拿铁|冰咖|饮品|豆浆|喝|吃喝|餐饮|吃饭|外卖|美食|火锅|出行|交通|地铁|通勤|旅游|旅行|电影|演出|书店|鲜花|买花|花店|绿植|悦己|购物|迪士尼|山姆)/.test(
+    hasPlanned('query_topic') ||
+    /(咖啡|奶茶|拿铁|冰咖|饮品|豆浆|喝咖啡|喝奶茶|吃喝|餐饮|吃饭|外卖|美食|火锅|出行|交通|地铁|通勤|旅游|旅行|电影|演出|书店|鲜花|买花|花店|绿植|悦己|购物|迪士尼|山姆)/.test(
       q
     );
+
+  if (plannerNegated && /(续费|订阅|会员|海报|片名)/.test(q)) {
+    toolTrace.push('✓ 否定意图保护：检测到“不要/别”否定表达，已阻止所有状态写操作');
+    answerParts.push('明白，已按你的要求**保持现状不做任何改动**。如果你之后想调整，随时告诉我即可。');
+  }
 
   // --- 1. BI-DIRECTIONAL MUTATION TOOLS (All callbacks live-wired to 8-scene map 0..7!) ---
   if (wantsMarkSubs && analysis.subscriptions.length > 0) {
@@ -1059,7 +1140,7 @@ export async function runLifeAgentQuery(
     const explicitMatch = q.match(/《([^》]{2,18})》/);
     const explicitTitle = explicitMatch ? `《${explicitMatch[1]}》` : null;
     const matchedAlt = explicitTitle ? alts.find((t) => t === explicitTitle) : undefined;
-    const nextTitle = matchedAlt || alts[1] || alts[0] || analysis.annualFilm.filmTitle;
+    const nextTitle = explicitTitle || matchedAlt || alts[1] || alts[0] || analysis.annualFilm.filmTitle;
     mutations.onSelectFilmTitle(nextTitle);
     mutations.onRevealFinale();
     mutations.onJumpScene(7);
@@ -1358,17 +1439,9 @@ export async function runLifeAgentQuery(
     if (status.configured) {
       try {
         const { masked, restore, maskedCount } = anonymizeTextForLlm(finalAnswer, records);
-        const res = await fetch('./api/ai/task', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            task: 'polish',
-            payload: { masked },
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const llmText = String(data?.content || '').trim();
+        const polishRes = await postServerAiTask('polish', { masked });
+        if (polishRes.ok) {
+          const llmText = polishRes.content;
           if (llmText && llmText.length > 20) {
             const restored = restore(llmText);
             if (restored.intact) {

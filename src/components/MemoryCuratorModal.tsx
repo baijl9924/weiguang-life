@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { RefreshCw, RotateCcw, ShieldCheck, Wand2, X } from 'lucide-react';
 import type { MemoryCurationReport } from '../types';
 
@@ -21,6 +21,15 @@ export const MemoryCuratorModal: React.FC<MemoryCuratorModalProps> = ({
   onRerunCloudAi,
   onClose,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const items = report?.excluded ?? [];

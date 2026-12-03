@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState , useEffect} from 'react';
 import {
   Bot,
   CalendarPlus,
@@ -98,6 +98,15 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     const [turns, setTurns] = useState<ChatTurn[]>([]);
     const [input, setInput] = useState('');
     const [thinking, setThinking] = useState(false);
+
+    useEffect(() => {
+      if (!mobileOpen) return;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') onCloseMobile();
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }, [mobileOpen, onCloseMobile]);
     const desktopScrollRef = useRef<HTMLDivElement | null>(null);
     const mobileScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -146,13 +155,18 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
       };
 
       try {
+        const recentHistory = turns.slice(-4).map((t) => ({
+          role: t.role,
+          text: t.role === 'user' ? (t.text ?? '') : (t.reply?.answer ?? ''),
+        }));
         const reply = await runLifeAgentQuery(
           clean,
           records,
           analysis,
           markedSubs,
           privacyMode,
-          wiredMutations
+          wiredMutations,
+          recentHistory
         );
         setTurns((prev) => [...prev, { id: reply.id, role: 'agent', reply }]);
         window.setTimeout(scrollBothToBottom, 60);

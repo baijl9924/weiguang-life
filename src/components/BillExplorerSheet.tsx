@@ -1,3 +1,4 @@
+import { classifySpendBucket } from '../engine/lifeAnalyzer';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -21,9 +22,6 @@ export interface BillExplorerSheetProps {
   onDownloadCleanCsv: (filteredRecords?: BillRecord[]) => void;
 }
 
-const SUBSCRIPTION_HINT_RE =
-  /(自动续费|连续包月|云空间|云端相册|相册空间|iCloud|VIP|订阅|黑胶音乐|视频会员|音乐会员|网盘会员|联合会员|影视超清会员|包月|腾讯视频|爱奇艺|优酷|芒果TV|哔哩哔哩|百度网盘|夸克网盘|WPS|网易云音乐|QQ音乐|喜马拉雅|知乎盐选|ChatGPT|Claude)/i;
-const RETAIL_CLUB_NOISE_RE = /(超市|山姆|盒马|奥乐齐|商超|百货|补给|家庭补给|开市客|Costco)/i;
 
 export const BILL_CATEGORY_BUCKETS = [
   '餐饮吃喝',
@@ -34,27 +32,7 @@ export const BILL_CATEGORY_BUCKETS = [
   '生活日用',
 ] as const;
 
-export function classifyBillBucket(r: BillRecord): string {
-  if (/(餐饮|美食|小食|夜宵|外卖|咖啡|奶茶|饮品)/.test(`${r.category} ${r.merchant}`)) {
-    return '餐饮吃喝';
-  }
-  if (
-    !RETAIL_CLUB_NOISE_RE.test(`${r.merchant} ${r.item}`) &&
-    (r.category === '数字订阅' || SUBSCRIPTION_HINT_RE.test(`${r.merchant} ${r.item}`))
-  ) {
-    return '数字订阅';
-  }
-  if (/(通勤|出行|地铁|公交|12306|铁路|打车)/.test(`${r.category} ${r.merchant}`)) {
-    return '交通出行';
-  }
-  if (/(旅行|游玩|门票|演出|文化|观影|书店|鲜花|兴趣|悦己|购物|服饰)/.test(`${r.category} ${r.merchant}`)) {
-    return '旅行与悦己';
-  }
-  if (/(生鲜|柴米油盐|买菜|超市|山姆|盒马|补给)/.test(`${r.category} ${r.merchant}`)) {
-    return '买菜居家';
-  }
-  return '生活日用';
-}
+export const classifyBillBucket = classifySpendBucket;
 
 type SourceFilter = 'all' | 'wechat' | 'alipay' | 'sample' | 'manual';
 type SortMode = 'amount-desc' | 'date-desc';

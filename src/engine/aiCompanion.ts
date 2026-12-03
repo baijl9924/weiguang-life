@@ -91,15 +91,27 @@ export async function requestGentleRefinement(
   ].join('\n');
 
   try {
-    const { ok, content } = await postServerAiTask('whisper', { summary: summaryLines });
+    const candidates = (analysis.localInsights || []).slice(0, 8).map((c) => ({
+      id: c.id,
+      fact: c.fact,
+    }));
+    const { ok, content } = await postServerAiTask('whisper', {
+      summary: summaryLines,
+      candidates,
+    });
     if (!ok || !content) return { whisper: analysis.defaultWhisper };
     const jsonMatch = content.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return { whisper: analysis.defaultWhisper };
 
-    const parsed = JSON.parse(jsonMatch[0]) as { whisper?: string; careNote?: string };
+    const parsed = JSON.parse(jsonMatch[0]) as {
+      selectedIds?: string[];
+      whisper?: string;
+      careNote?: string;
+    };
     return {
       whisper: parsed.whisper?.trim() || analysis.defaultWhisper,
       careNote: parsed.careNote?.trim() || undefined,
+      selectedInsightIds: Array.isArray(parsed.selectedIds) ? parsed.selectedIds : undefined,
     };
   } catch {
     return { whisper: analysis.defaultWhisper };

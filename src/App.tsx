@@ -140,6 +140,7 @@ export default function App() {
   });
   const [activeTxKind, setActiveTxKind] = useState<StageTxKind | 'idle'>('idle');
   const [activeSeason, setActiveSeason] = useState<SeasonId>('spring');
+  const [seasonCruisePaused, setSeasonCruisePaused] = useState(false);
   const [activeCareChapter, setActiveCareChapter] = useState<CareChapterId>('favorite');
   const [activeJourneyChapter, setActiveJourneyChapter] = useState<JourneyChapterId>('wander');
   const [samplePersona, setSamplePersona] = useState<SamplePersonaId>(
@@ -184,7 +185,7 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(false);
 
   // Privacy & optional anonymized AI summary
-  const [privacyMode, setPrivacyMode] = useState<PrivacyMode>('local-only');
+  const [privacyMode, setPrivacyMode] = useState<PrivacyMode>('ai-summary');
   const [aiAvailable, setAiAvailable] = useState(false);
   const [aiModel, setAiModel] = useState<string | undefined>(undefined);
   const [aiWhisper, setAiWhisper] = useState<string | null>(null);
@@ -439,6 +440,7 @@ export default function App() {
       clearInterludeTimers();
 
       if (activeLayerRef.current) {
+        activeLayerRef.current.style.transition = '';
         activeLayerRef.current.style.transform = '';
       }
 
@@ -771,11 +773,7 @@ export default function App() {
       if (touchAxisRef.current === 'x') {
         if (touchHorizScrollRef.current) return;
         touchDraggingRef.current = true;
-        const atEdge = (idx === 0 && dx > 0) || (idx === totalScenes - 1 && dx < 0);
-        const dampedX = Math.max(-56, Math.min(56, atEdge ? dx * 0.16 : dx * 0.34));
-        if (activeLayerRef.current && activeTxKind === 'idle') {
-          activeLayerRef.current.style.transform = `translate3d(${dampedX.toFixed(1)}px, 0, 0)`;
-        }
+        touchDeltaYRef.current = dx;
         return;
       }
 
@@ -792,6 +790,7 @@ export default function App() {
       const atEdge = (idx === 0 && dy > 0) || (idx === totalScenes - 1 && dy < 0);
       const damped = Math.max(-52, Math.min(52, atEdge ? dy * 0.16 : dy * 0.34));
       if (activeLayerRef.current && activeTxKind === 'idle') {
+        activeLayerRef.current.style.transition = 'none';
         activeLayerRef.current.style.transform = `translate3d(0, ${damped.toFixed(1)}px, 0)`;
       }
     },
@@ -818,6 +817,7 @@ export default function App() {
       touchHorizScrollRef.current = null;
 
       if (activeLayerRef.current) {
+        activeLayerRef.current.style.transition = '';
         activeLayerRef.current.style.transform = '';
       }
 
@@ -880,7 +880,7 @@ export default function App() {
 
   const handleFinishDeveloping = useCallback(() => {
     setDevelopingOpen(false);
-    setAutoPlay(true);
+    setAutoPlay(false);
     triggerSceneTransition(1, true);
   }, [triggerSceneTransition]);
 
@@ -999,6 +999,44 @@ export default function App() {
     },
     [effectiveRecords, analysis.dateEnd, showToast]
   );
+
+  // Automatically curate anonymized local statistical candidates via AI when ai-summary mode is active
+  useEffect(() => {
+    if (privacyMode !== 'ai-summary' || !aiAvailable) return;
+    let cancelled = false;
+    setAiLoading(true);
+    requestGentleRefinement(analysis, 'ai-summary')
+      .then((res) => {
+        if (!cancelled) {
+          setAiWhisper(res.whisper);
+          setAiCareNote(res.careNote);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [analysis, privacyMode, aiAvailable]);
+
+  // Scene 1 gentle in-page four-season auto-cruise (3.8s per season, never forces jump to Scene 2)
+  useEffect(() => {
+    if (sceneIndex !== 1) {
+      setSeasonCruisePaused(false);
+      return;
+    }
+    if (autoPlay || seasonCruisePaused || hoverPaused || interactionLocked) return;
+    const reel = schedule.seasonReel;
+    if (reel.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveSeason((prev) => {
+        const idx = reel.indexOf(prev);
+        return reel[(idx + 1) % reel.length] ?? reel[0];
+      });
+    }, 3800);
+    return () => window.clearInterval(timer);
+  }, [sceneIndex, autoPlay, seasonCruisePaused, hoverPaused, interactionLocked, schedule.seasonReel]);
 
   const refreshAiRefinement = useCallback(async () => {
     if (privacyMode !== 'ai-summary') return;

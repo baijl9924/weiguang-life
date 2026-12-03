@@ -439,7 +439,12 @@ export async function parseBillFile(file: File): Promise<CsvParseResult> {
   const looksLikeXlsx = /\.xlsx$/i.test(file.name) || isZipXlsxMagicBytes(buffer);
   if (looksLikeXlsx) {
     const { readSheet } = await import('read-excel-file/browser');
-    const rows = await readSheet(file);
+    const rows = await Promise.race([
+      readSheet(file),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('XLSX_PARSE_TIMEOUT')), 15_000)
+      ),
+    ]);
     return parseBillRows(rows as unknown[][]);
   }
 

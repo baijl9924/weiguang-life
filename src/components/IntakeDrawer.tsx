@@ -537,7 +537,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                   }`}
                 >
                   <p className="text-sm font-semibold text-[#FFF8EA]">
-                    纯本地静默模式（默认推荐）
+                    纯本地离线模式（0 网络请求）
                   </p>
                   <p className="mt-1 text-xs leading-[1.65] text-[var(--ink-secondary)]">
                     账单明细仅在浏览器本地解析，不向 AI 发送任何请求，所有四季画幕、零消费日、初遇、重逢与寄语均由本地算法生成。
@@ -555,7 +555,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-[#FFF8EA]">
-                      温和 AI 润色模式
+                      脱敏 AI 精选模式（默认推荐）
                     </p>
                     <span className="font-mono-num text-[11px] text-[#FCE6B2]">
                       {aiAvailable ? `已就绪 · ${aiModel || 'OpenCode Go'}` : '离线回退本地'}

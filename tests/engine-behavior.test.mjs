@@ -165,3 +165,19 @@ test('lifeAgent.runLifeAgentQuery respects clause-level negation & custom film t
   await engine.runLifeAgentQuery('把片名换成《我的自由之年》', recs, analysis, {}, 'local-only', mutations);
   assert.equal(titleSet, '《我的自由之年》');
 });
+
+test('localInsightEngine extracts Z-score / seasonal lift / archetype candidates and composes offline whisper', () => {
+  const recs = [
+    { id: '1', date: '2026-01-10', time: '12:00', merchant: '暖汤馆', merchantNormalized: '暖汤馆', item: '热汤', category: '餐饮', amount: 30, source: 'alipay' },
+    { id: '2', date: '2026-01-18', time: '12:00', merchant: '暖汤馆', merchantNormalized: '暖汤馆', item: '热汤', category: '餐饮', amount: 30, source: 'alipay' },
+    { id: '3', date: '2026-01-25', time: '12:00', merchant: '暖汤馆', merchantNormalized: '暖汤馆', item: '热汤', category: '餐饮', amount: 30, source: 'alipay' },
+    { id: '4', date: '2026-02-05', time: '12:00', merchant: '暖汤馆', merchantNormalized: '暖汤馆', item: '热汤', category: '餐饮', amount: 30, source: 'alipay' },
+    { id: '5', date: '2026-02-12', time: '12:00', merchant: '暖汤馆', merchantNormalized: '暖汤馆', item: '热汤', category: '餐饮', amount: 30, source: 'alipay' },
+    { id: '6', date: '2026-02-19', time: '12:00', merchant: '暖汤馆', merchantNormalized: '暖汤馆', item: '热汤', category: '餐饮', amount: 30, source: 'alipay' },
+    { id: '7', date: '2026-07-15', time: '23:10', merchant: '夏日冰室', merchantNormalized: '夏日冰室', item: '刨冰', category: '餐饮', amount: 400, source: 'alipay' },
+  ];
+  const analysis = engine.analyzeLifeLedger(recs, [], {}, { sourceLabel: 'test', isSample: false });
+  assert.ok(Array.isArray(analysis.localInsights) && analysis.localInsights.length >= 2);
+  assert.equal(analysis.localInsights.some((c) => c.fact.includes('暖汤馆')), false);
+  assert.ok(analysis.defaultWhisper.length >= 30);
+});

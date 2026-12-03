@@ -4,9 +4,9 @@
    微光慢账 · 2026 年度生活电影 — Full-Screen 8-Scene Annual Cinema
    ========================================================================== */
 :root {
-  --velvet-ground: #0D0916;
-  --velvet-surface: #1A1328;
-  --gold-bright: #FCE8BA;
+  --velvet-ground: #141210;
+  --velvet-surface: #1E1A17;
+  --gold-bright: #F5EFE6;
   --gold-foil: #F2C46D;
   --gold-hairline: rgba(252, 232, 186, 0.24);
   --gold-hairline-strong: rgba(252, 232, 186, 0.52);
@@ -1121,7 +1121,7 @@
 .cinema-art-glow {
   text-shadow:
     0 6px 34px rgba(6, 4, 14, 0.92),
-    0 0 28px rgba(252, 232, 186, 0.28),
+    
     0 2px 6px rgba(6, 4, 14, 0.96);
 }
 

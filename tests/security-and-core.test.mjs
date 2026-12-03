@@ -30,6 +30,7 @@ test('serve-dist: disables raw /api/ai/chat/completions open proxy (410 Gone) & 
     assert.equal(res.status, 410);
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
     assert.match(res.headers.get('content-security-policy') || '', /object-src 'none'/);
+    assert.match(res.headers.get('content-security-policy') || '', /worker-src 'self' blob:/);
   } finally {
     server.close();
   }

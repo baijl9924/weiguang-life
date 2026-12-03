@@ -348,8 +348,17 @@ export interface LifeAnalysis {
   practical: PracticalInsights;
   receiptLines: ReceiptLine[];
   defaultWhisper: string;
+  localInsights?: LocalInsightCandidate[];
   sealText: string;
   annualFilm: AnnualFilmMeta;
+}
+
+export interface LocalInsightCandidate {
+  id: string;
+  kind: 'anomaly' | 'rhythm' | 'season' | 'quiet' | 'milestone' | 'wander' | 'care' | 'archetype';
+  score: number;
+  headline: string;
+  fact: string;
 }
 
 export interface AiRefinement {
@@ -357,4 +366,5 @@ export interface AiRefinement {
   seasonNotes?: Partial<Record<SeasonId, string>>;
   careNote?: string;
   model?: string;
+  selectedInsightIds?: string[];
 }

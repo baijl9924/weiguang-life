@@ -29,7 +29,7 @@ export interface CinemaSchedule {
  */
 export function computeCinemaSchedule(analysis: LifeAnalysis): CinemaSchedule {
   const seasonReel: SeasonId[] = [...SEASON_ORDER];
-  const seasonDurs = [2300, 2300, 2300, 2600];
+  const seasonDurs = [3800, 3800, 3800, 2600];
 
   const careChapters: CareChapterId[] = ['favorite', 'midnight'];
   const careDurs = [3800, 4200];

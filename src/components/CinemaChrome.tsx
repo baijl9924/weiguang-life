@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc3,
-  Layers,
   Music2,
   Pause,
   Play,
@@ -16,7 +15,7 @@ import {
 import type { PrivacyMode } from '../types';
 import type { CareChapterId } from '../engine/cinemaTimeline';
 import type { SceneTrackMeta } from '../engine/cinemaAudio';
-import { STAGE_TX_MODES, type StageTxMode } from '../engine/stageTransitions';
+import type { StageTxMode } from '../engine/stageTransitions';
 
 export type CinemaChromeTheme = 'light' | 'dark' | 'vermilion';
 
@@ -147,12 +146,12 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
   isSample,
   sourceLabel,
   privacyMode,
-  txMode,
+  txMode: _txMode,
   nextTxHint,
   onSelectScene,
   onPrev,
   onNext,
-  onCycleTxMode,
+  onCycleTxMode: _onCycleTxMode,
   onToggleSound,
   onToggleAutoPlay,
   onTogglePlaybackRate,
@@ -457,29 +456,6 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
               </button>
             )}
 
-            <span
-              aria-hidden="true"
-              className={`h-3 w-px ${isLight ? 'bg-[#2A1C12]/14' : 'bg-white/16'}`}
-            />
-
-            <button
-              type="button"
-              onClick={onCycleTxMode}
-              aria-label="切换页面转场风格"
-              title="点击切换柔和转场动作（导演混切 / 胶片横移 / 书页轻翻 / 晨曦圆幕 / 柔焦穿镜 / 宣纸柔幕 / 暗房显影）"
-              className={`pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] transition-colors ${
-                isLight
-                  ? 'text-[#7A5438] hover:bg-[#2A1C12]/8 hover:text-[#2A1C12]'
-                  : isVermilion
-                    ? 'text-[#FFE2BD] hover:bg-white/12 hover:text-white'
-                    : 'text-[#FCE8BA]/90 hover:bg-white/10 hover:text-[#FCE8BA]'
-              }`}
-            >
-              <Layers className="h-3 w-3" strokeWidth={1.9} />
-              <span>
-                {STAGE_TX_MODES.find((m) => m.id === txMode)?.label ?? '导演混切'}
-              </span>
-            </button>
           </div>
         </div>
       )}

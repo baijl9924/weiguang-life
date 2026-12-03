@@ -26,6 +26,7 @@ import type {
 } from '../types';
 import { getSeasonFromDate, SEASON_META, SEASON_ORDER } from '../data/sampleLedger';
 import { analyzeCityFootprints } from './cityFootprint';
+import { composeOfflineWhisper, extractLocalInsightCandidates } from './localInsightEngine';
 
 const PERHAPS_PROMPTS: Record<SeasonId, Array<{ full: string; short: string }>> = {
   spring: [
@@ -1659,18 +1660,22 @@ export function analyzeLifeLedger(
   const practical = analyzePracticalInsights(records, spanDays, subscriptions, lateNight);
   const receiptLines = buildReceiptLines(seasons, firstTimes, reunions, glimmers, totalQuietDays);
 
-  const wanderSpots = cityFootprint.visitedCities.filter((c) => !c.isBase);
-  const wanderMention =
-    wanderSpots.length > 0
-      ? `也曾在「${wanderSpots[0].city}」等 ${wanderSpots.length} 座城留下游走的坐标，`
-      : cityFootprint.baseCity
-        ? `把「${cityFootprint.baseCity}」的四季烟火过得很稳，`
-        : '';
-
-  const defaultWhisper =
-    reunions[0] && !reunions[0].manual
-      ? `这一段时光里，你既敢为「${firstTimes[0]?.record.merchantNormalized || '新风景'}」迈出第一步，${wanderMention}也没忘记隔了 ${reunions[0].gapDays} 天再回「${reunions[0].merchantDisplay}」坐坐。零零碎碎的日常，合起来就是认真爱自己的证据。`
-      : `不必拿金额丈量好不好过。${wanderMention}那些认真吃下的热饭、偶尔买给自己的一点欢喜，还有一毛没花的 ${totalQuietDays} 个安静日子，都在证明你有好好照顾自己。`;
+  const localInsights = extractLocalInsightCandidates({
+    records,
+    spanDays,
+    totalQuietDays,
+    seasons,
+    firstTimes,
+    reunions,
+    lateNight,
+    subscriptions,
+    cityFootprint,
+  });
+  const defaultWhisper = composeOfflineWhisper(
+    localInsights,
+    totalQuietDays,
+    `${records.length}|${spanDays}|${totalQuietDays}|${dateStart}|${dateEnd}`
+  );
 
   const annualFilm = computeAnnualFilm(
     totalQuietDays,
@@ -1704,6 +1709,7 @@ export function analyzeLifeLedger(
     practical,
     receiptLines,
     defaultWhisper,
+    localInsights,
     sealText: '好好生活',
     annualFilm,
   };

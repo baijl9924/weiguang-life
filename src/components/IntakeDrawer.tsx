@@ -17,6 +17,10 @@ import {
   parseBillCsvText,
   parseBillFile,
 } from '../engine/csvParser';
+import {
+  parsePastedBillText,
+  SAMPLE_PASTE_BILL_TEXT,
+} from '../engine/textBillParser';
 
 interface IntakeDrawerProps {
   open: boolean;
@@ -40,6 +44,7 @@ interface IntakeDrawerProps {
   onResetSample: () => void;
   onClearLocalData: () => void;
   onChangePrivacyMode: (mode: PrivacyMode) => void;
+  onOpenPayloadPreview?: () => void;
 }
 
 export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
@@ -62,6 +67,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
   onResetSample,
   onClearLocalData,
   onChangePrivacyMode,
+  onOpenPayloadPreview,
 }) => {
   const [tab, setTab] = useState<'glimmer' | 'import' | 'privacy'>(initialTab);
   const [selectedTag, setSelectedTag] = useState<string>(GLIMMER_TAGS[0]);
@@ -140,20 +146,34 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
   };
 
   const handleParsePaste = () => {
-    const parsed = parseBillCsvText(pasteText);
-    if (parsed.records.length === 0) {
-      setImportFeedback('未识别到格式，可直接从 Excel 复制微信/支付宝账单表格粘贴，或按“10.22 22:48 巷口老鸭粉丝汤 24”每行一条粘贴。');
+    const csvParsed = parseBillCsvText(pasteText);
+    if (csvParsed.records.length > 0 && csvParsed.detectedSource !== 'manual') {
+      setPasteText('');
+      onImportBatch([{ source: csvParsed.detectedSource, records: csvParsed.records }]);
+      setImportFeedback(null);
       return;
     }
-    setPasteText('');
-    onImportBatch([{ source: parsed.detectedSource, records: parsed.records }]);
-    if (parsed.detectedSource === 'manual') {
-      setImportFeedback(
-        `已将 ${parsed.records.length} 笔随手记并入当前账本；如需替换示例样本，请上传微信 .xlsx 或支付宝 .csv。`
-      );
-    } else {
-      setImportFeedback(null);
+
+    const smartParsed = parsePastedBillText(pasteText);
+    const chosen = smartParsed.records.length >= csvParsed.records.length ? smartParsed.records : csvParsed.records;
+    if (chosen.length === 0) {
+      setImportFeedback('未识别到账单记录：可粘贴微信/支付宝账单截屏文字、银行消费短信，或点上方「填入 6 条示例」体验。');
+      return;
     }
+
+    const wx = chosen.filter((r) => r.source === 'wechat');
+    const ali = chosen.filter((r) => r.source === 'alipay');
+    const man = chosen.filter((r) => r.source === 'manual');
+    const batches: Array<{ source: 'wechat' | 'alipay' | 'manual'; records: BillRecord[] }> = [];
+    if (wx.length > 0) batches.push({ source: 'wechat', records: wx });
+    if (ali.length > 0) batches.push({ source: 'alipay', records: ali });
+    if (man.length > 0) batches.push({ source: 'manual', records: man });
+
+    setPasteText('');
+    onImportBatch(batches);
+    setImportFeedback(
+      `已零门槛解析 ${chosen.length} 笔账单文本（微信 ${wx.length} · 支付宝 ${ali.length}${man.length > 0 ? ` · 随手 ${man.length}` : ''}），点上方即可开始放映！`
+    );
   };
 
   return (
@@ -301,6 +321,16 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                 <p className="mt-1">
                   ① 微信 / 支付宝原件仅在你的浏览器本地解析合并，绝不上传整表也不落库；② 开启云端 AI 时，本地先用正则挡住银行卡号、手机号、身份证号与订单号，再把脱敏后的真实账单摘要交给 AI 深度总结与自由对话（用完即焚）；也可切到「隐私与模式」开纯本地离线 0 联网。
                 </p>
+                {onOpenPayloadPreview && (
+                  <button
+                    type="button"
+                    onClick={onOpenPayloadPreview}
+                    className="pressable mt-2 inline-flex items-center gap-1 rounded-full border border-[#8DE0BC]/40 bg-[#12261F]/80 px-2.5 py-1 text-[11px] font-semibold text-[#B8FCE4] hover:bg-[#175B43]"
+                  >
+                    <Lock className="h-3 w-3" />
+                    <span>亲眼查看发给 AI 的脱敏内容 ›</span>
+                  </button>
+                )}
               </div>
 
               {/* 1-Click 5-Persona Sample Switcher for Zero-Friction Testing */}
@@ -550,29 +580,43 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                 )}
               </div>
 
-              <div>
-                <label
-                  htmlFor="paste-bill-lines"
-                  className="mb-1.5 block text-xs text-[var(--ink-muted)]"
-                >
-                  不想翻邮箱？也可以随手粘几行立刻放映：
-                </label>
+              <div className="rounded-2xl border border-[#E6BC72]/24 bg-white/[0.03] p-3.5">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="paste-bill-lines"
+                    className="text-xs font-semibold text-[#FCE8BA]"
+                  >
+                    零门槛快捷入口 · 直接粘贴账单文字或短信
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="fill-sample-paste-btn"
+                    onClick={() => setPasteText(SAMPLE_PASTE_BILL_TEXT)}
+                    className="pressable rounded-full border border-[#E6BC72]/40 bg-[#E6BC72]/12 px-2.5 py-0.5 text-[10.5px] font-medium text-[#FCE8BA] hover:bg-[#E6BC72] hover:text-[#1A1106]"
+                  >
+                    填入 6 条示例
+                  </button>
+                </div>
+                <p className="mb-2 text-[11px] leading-[1.55] text-[#D8CBB8]">
+                  不想导出 .xlsx/.csv？直接复制支付宝/微信账单页文字或消费短信粘进来，自动识别渠道、续费与重复扣款。
+                </p>
                 <textarea
                   id="paste-bill-lines"
                   name="pasteBillLines"
                   rows={3}
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
-                  placeholder={'2026-04-12 13:18 阿婆手擀馄饨铺 24\n2026-10-15 18:50 阿婆手擀馄饨铺 26\n2026-10-22 22:48 巷口老鸭粉丝汤 24'}
-                  className="font-mono-num w-full rounded-xl border border-[var(--gold-hairline)] bg-[#14100D] px-3.5 py-2.5 text-xs leading-[1.7] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                  placeholder={'2026-08-19 12:14 街角炭烤拌饭屋 -36.00 微信\n2026-09-06 10:00 轻影视频连续包月 ¥25.00 支付宝'}
+                  className="font-mono-num w-full rounded-xl border border-[var(--gold-hairline)] bg-[#14100D] px-3.5 py-2.5 text-xs leading-[1.7] text-[var(--ink-primary)] placeholder:text-[#A89A88]"
                 />
                 <button
                   type="button"
+                  data-testid="parse-pasted-bill-btn"
                   disabled={!pasteText.trim()}
                   onClick={handleParsePaste}
                   className="pressable mt-2.5 w-full rounded-xl border border-[var(--gold-hairline-strong)] bg-[#FCE8BA]/16 py-2 text-xs font-semibold text-[#FCE6B2] hover:bg-[var(--gold-foil)] hover:text-[#1C1208] disabled:opacity-40"
                 >
-                  解析这几行开始放映
+                  解析粘贴账单并导入
                 </button>
               </div>
 

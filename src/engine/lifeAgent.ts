@@ -23,8 +23,10 @@ export interface AgentAction {
     | 'jump-scene'
     | 'copy-text'
     | 'ask-followup'
-    | 'open-import';
+    | 'open-import'
+    | 'apply-weekly-cap';
   sceneIndex?: number;
+  weeklyCapValue?: number;
   copyPayload?: string;
   followupPrompt?: string;
   explorerFilter?: BillExplorerFilter;
@@ -52,12 +54,14 @@ export interface AgentMutationCallbacks {
   onBatchMarkSubs: (subIds: string[]) => void;
   onSaveQuietNote: (date: string, text: string) => void;
   onQuickAddSentence: (sentence: string) => void;
+  onSetWeeklyBudgetCap?: (cap: number) => void;
   onSelectFilmTitle: (title: string) => void;
   onSetPosterFinish: (finish: PosterFinishId) => void;
   onRevealFinale: () => void;
   onJumpScene: (idx: number) => void;
   onOpenBillExplorer?: (filter?: BillExplorerFilter) => void;
-  onDownloadCleanCsv?: () => void;
+  onDownloadCleanCsv?: (filteredRecords?: BillRecord[]) => void;
+  onDownloadSubsIcs?: () => void;
 }
 
 export interface AgentBudgetCardData {
@@ -495,10 +499,10 @@ function toolSimulateSavingsPlan(analysis: LifeAnalysis, targetMonthlySave?: num
   const lateMonthlyActual = Math.round(analysis.lateNight.totalAmount / effectiveMonths);
   const lateTrimMonthly = lateMonthlyActual >= 20 ? Math.round(lateMonthlyActual * 0.4) : 0;
 
-  const achievableMonthly = Math.min(
-    Math.round(avgMonthlySpend * 0.32),
-    subMonthly + discTrimMonthly + lateTrimMonthly
-  );
+  const achievableMonthly =
+    bp.reclaimableMonthly > 0
+      ? bp.reclaimableMonthly
+      : Math.min(Math.round(avgMonthlySpend * 0.3), subMonthly + discTrimMonthly + lateTrimMonthly);
   const achievableAnnual = achievableMonthly * 12;
   const savePct = Math.min(40, Math.round((achievableMonthly / avgMonthlySpend) * 100));
   const goalMet = !hasUserTarget || achievableMonthly >= target;
@@ -1010,20 +1014,25 @@ export function buildLedgerSummaryForAi(
     .map((c) => `${c.city}（${c.days}天）`)
     .join('、');
 
+  const effectiveMonths = Math.max(1, analysis.spanDays / 30.4375);
+  const monthlyAvg = Math.round(p.totalSpend / effectiveMonths);
+  const subMonthly = Math.round(subTotal / 12);
+  const flexTrimOnly = Math.max(0, bp.reclaimableMonthly - subMonthly);
+
   const lines = [
-    `统计跨度：${analysis.dateStart} 至 ${analysis.dateEnd}（${analysis.spanDays}天，共${analysis.totalRecords}笔）`,
-    `全年总支出：¥${p.totalSpend.toLocaleString()}（月均约¥${Math.round(p.totalSpend / Math.max(1, analysis.spanDays / 30.4375)).toLocaleString()}，零消费留白${analysis.totalQuietDays}天）`,
-    `消费品类结构：${cats || '暂无'}`,
+    `统计跨度：${analysis.dateStart} 至 ${analysis.dateEnd}（${analysis.spanDays}天，折合${effectiveMonths.toFixed(1)}个月，共${analysis.totalRecords}笔）`,
+    `全年总支出：¥${p.totalSpend.toLocaleString()}（按${effectiveMonths.toFixed(1)}个月折算月均约¥${monthlyAvg.toLocaleString()}，零消费留白${analysis.totalQuietDays}天）`,
+    `消费品类结构（100%对齐总计）：${cats || '暂无'}`,
     `月度支出走势：${months || '暂无'}${peakMonth ? `（最高在${peakMonth.label} ¥${Math.round(peakMonth.total)}，共${peakMonth.count}笔）` : ''}`,
     `高频常去门店：${topMerchants || '暂无'}`,
     `最大单笔支出：${topExps || '暂无'}`,
-    `自动续费清单（年计¥${subTotal}）：${subsText}`,
+    `自动续费清单（仅代表连续扣费月数，年计¥${subTotal}，折合月均¥${subMonthly}/月）：${subsText}`,
     `同日重复扣款核查：${dupText}`,
     analysis.lateNight.count > 0
       ? `深夜消费（22:00后）：共${analysis.lateNight.count}笔 ¥${Math.round(analysis.lateNight.totalAmount)}，多在${analysis.lateNight.peakWeekday}，最晚一单${analysis.lateNight.latestOrder?.date.slice(5)} ${analysis.lateNight.latestOrder?.time} ${analysis.lateNight.latestOrder?.merchant} ¥${analysis.lateNight.latestOrder?.amount.toFixed(0)}`
       : '深夜消费：几乎没有22:00后消费，作息规律',
     `城市足迹：常驻${analysis.cityFootprint.baseCity || '熟悉城市'}${cities ? `，去过${cities}` : '，全年安稳扎根'}`,
-    `预算拆解：月均固定底线¥${bp.fixedMonthly}，弹性吃喝悦己¥${bp.flexibleMonthly}，建议每周自由预算¥${bp.suggestedWeeklyCap}，无痛可省约¥${bp.reclaimableMonthly}/月`,
+    `预算与省钱精确口径（严禁重复相加）：月均固定底线¥${bp.fixedMonthly}，弹性吃喝悦己¥${bp.flexibleMonthly}；其中自动续费月均¥${subMonthly} + 弹性压降¥${flexTrimOnly} = 去重合计无痛可省¥${bp.reclaimableMonthly}/月（对应无痛每周自由预算¥${bp.suggestedWeeklyCap}/周）。若用户目标月省T超过¥${bp.reclaimableMonthly}，必须诚实告知缺口¥(T-${bp.reclaimableMonthly})，并给出紧缩每周预算≈max(80, round((${bp.flexibleMonthly}-(T-${subMonthly}))/4.33))。`,
   ];
 
   return scrubSensitivePii(lines.join('\n'));
@@ -1081,6 +1090,69 @@ export async function runLifeAgentQuery(
   const negOpenExplorer = isActionNegated(/(查账台|全账单|翻账单|查明细|看明细|打开明细|搜索账单)/);
   const negQuietEdit = isActionNegated(/(留白|改成|改写成|写上|记录为)/);
   const negQuickLog = isActionNegated(/(帮我记|记一笔|记下来)/);
+  const negSetWeeklyCap = isActionNegated(/(每周预算|周预算|自由预算|预算上限|调成|设为|定在|改到)/);
+  const negExportIcs = isActionNegated(/(日历|ics|提醒日历)/i);
+  const negUnsubSingle = isActionNegated(/(退订|关闭|停掉|取消续费|取消订阅)/);
+
+  const setWeeklyCapMatch = negSetWeeklyCap
+    ? null
+    : q.match(/(?:每周|周|本周|下月每周)(?:自由)?(?:预算|额度)(?:上限)?(?:设为|设成|定在|定为|调到|调成|改成|改到|控制在)\s*[¥￥]?\s*(\d{2,4})\s*(?:元|块)?/);
+  if (setWeeklyCapMatch && mutations.onSetWeeklyBudgetCap) {
+    const newCap = Math.max(80, Math.min(5000, Math.round(Number(setWeeklyCapMatch[1]))));
+    mutations.onSetWeeklyBudgetCap(newCap);
+    executedMutations.push(`已将阿宝本周自由预算上限设为 ¥${newCap}/周`);
+    toolTrace.push(`直接执行写操作：更新本周自由预算进度条上限为 ¥${newCap}/周`);
+    answerParts.push(
+      `已帮你把阿宝周护航的自由预算上限改成了 ¥${newCap}/周（约合每天 ¥${Math.round(newCap / 7)}），进度条已实时同步。之后只要一句话对我说“记一笔午饭 26 元”就会自动扣减。`
+    );
+    metrics.push({ label: '新周预算', value: `¥${newCap}/周`, highlight: true });
+  }
+
+  // Cross-module one-sentence command: "把续费提醒加到日历" / "导出提醒日历"
+  const wantsDirectIcs =
+    !negExportIcs &&
+    /(把.*续费.*加到日历|续费提醒.*日历|加入日历|导出.*(?:提醒日历|日历|\.ics))/i.test(q);
+  if (wantsDirectIcs && analysis.subscriptions.length > 0 && mutations.onDownloadSubsIcs) {
+    mutations.onDownloadSubsIcs();
+    executedMutations.push(`已生成并导出 ${analysis.subscriptions.length} 项续费提前 2 天提醒日历 .ics`);
+    toolTrace.push(`直接执行跨模块动作：生成并下载 ${analysis.subscriptions.length} 项自动续费 .ics 日历`);
+    answerParts.push(
+      `已为你把全部 ${analysis.subscriptions.length} 项续费生成提前 2 天早 9 点响铃的日历文件（.ics）并开始下载，手机点开即可直接写入系统日历。`
+    );
+    actionCards.subscriptions = {
+      items: analysis.subscriptions,
+      totalAnnual: analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0),
+    };
+  }
+
+  // Cross-module one-sentence command: "帮我退订轻影视频" / "关闭云端相册续费"
+  const wantsDirectUnsub =
+    !negUnsubSingle &&
+    !negMarkSubs &&
+    /(?:帮我|替我)?(?:退订|关闭|停掉|取消)(?:一下)?\s*([^\s，,。！？!?]{2,14})/.exec(q);
+  let matchedDirectUnsubSub: RecurringSubscription | undefined;
+  if (wantsDirectUnsub && analysis.subscriptions.length > 0) {
+    const rawTarget = wantsDirectUnsub[1].replace(/(自动续费|连续包月|续费|会员|订阅)$/g, '').trim();
+    if (rawTarget.length >= 2) {
+      matchedDirectUnsubSub = analysis.subscriptions.find(
+        (s) => s.name.includes(rawTarget) || rawTarget.includes(s.name.replace(/(自动续费|连续包月|会员|空间)/g, '').slice(0, 2))
+      );
+    }
+    if (matchedDirectUnsubSub) {
+      mutations.onBatchMarkSubs([matchedDirectUnsubSub.id]);
+      effectiveMarkedSubs = { ...effectiveMarkedSubs, [matchedDirectUnsubSub.id]: true };
+      const channelHint = matchedDirectUnsubSub.source === 'wechat' ? '微信支付' : '支付宝';
+      executedMutations.push(`已将「${matchedDirectUnsubSub.name}」加入止损并生成${channelHint}直达退订入口`);
+      toolTrace.push(`匹配具体订阅「${matchedDirectUnsubSub.name}」，已加入止损清单并挂载${channelHint}退订直达卡`);
+      answerParts.push(
+        `已锁定「${matchedDirectUnsubSub.name}」（¥${matchedDirectUnsubSub.avgAmount.toFixed(0)}/月，年计 ¥${matchedDirectUnsubSub.annualEstimate}）并加入止损清单。直接点下方卡片里的「直达${channelHint}退订」或复制退订步骤，完成后点「标记已退订」即可回填进度。`
+      );
+      actionCards.subscriptions = {
+        items: [matchedDirectUnsubSub],
+        totalAnnual: matchedDirectUnsubSub.annualEstimate,
+      };
+    }
+  }
 
   const quietEditMatch = negQuietEdit
     ? null
@@ -1091,8 +1163,11 @@ export async function runLifeAgentQuery(
 
   let plannedTools: Array<{ name: string; args: Record<string, unknown> }> | null = null;
   let plannerNegated = false;
+  const directCommandHandled = Boolean(
+    quietEditMatch || wantsQuickLog || setWeeklyCapMatch || wantsDirectIcs || matchedDirectUnsubSub
+  );
 
-  if (privacyMode === 'ai-summary' && !quietEditMatch && !wantsQuickLog) {
+  if (privacyMode === 'ai-summary' && !directCommandHandled) {
     try {
       // Regex-scrub ONLY sensitive PII (phones, bank cards, IDs, emails, 14+ digit order IDs) while preserving real topics/merchants!
       const cleanQuery = scrubSensitivePii(q).text;
@@ -1181,7 +1256,7 @@ export async function runLifeAgentQuery(
     !negExportCsv &&
     (useLlmPlan
       ? hasPlanned('export_csv')
-      : /(导出\s*csv|合并账单|导出表格|导出\s*excel|\.csv|表格|excel)/i.test(q));
+      : /(导出.{0,8}csv|合并账单|导出.{0,6}表格|导出.{0,8}excel|\.csv|表格|excel)/i.test(q));
 
   const wantsExportMd =
     !negExportMd &&
@@ -1200,13 +1275,20 @@ export async function runLifeAgentQuery(
 
   const wantsSubs =
     !negMarkSubs &&
+    !wantsDirectIcs &&
+    !matchedDirectUnsubSub &&
     (useLlmPlan
       ? hasPlanned('audit_subscriptions')
       : /(日历|提醒|ics|续费|订阅|会员|包月|退订|取消订阅|关闭续费|悄悄扣|自动扣|隐形扣)/.test(q));
 
-  const wantsSavings = useLlmPlan
-    ? hasPlanned('simulate_savings')
-    : /(省钱|省下|攒钱|预算|周预算|每周.*留多少|花多少合适|每周自由|刚性|弹性|规划|下个月|下月|目标|少花)/.test(q);
+  const wantsSavings =
+    !negSetWeeklyCap &&
+    !setWeeklyCapMatch &&
+    !wantsDirectIcs &&
+    !matchedDirectUnsubSub &&
+    (useLlmPlan
+      ? hasPlanned('simulate_savings')
+      : /(省钱|省下|省出|攒钱|攒出|预算|周预算|每周.*留多少|花多少合适|每周自由|刚性|弹性|规划|下个月|下月|目标|少花)/.test(q));
 
   const wantsNight = useLlmPlan
     ? hasPlanned('analyze_late_night')
@@ -1219,7 +1301,7 @@ export async function runLifeAgentQuery(
       );
 
   const anyNegated =
-    negMarkSubs || negPoster || negFilmTitle || negExportCsv || negExportMd || negOpenExplorer || negQuietEdit || negQuickLog || plannerNegated;
+    negMarkSubs || negPoster || negFilmTitle || negExportCsv || negExportMd || negOpenExplorer || negQuietEdit || negQuickLog || negSetWeeklyCap || negExportIcs || negUnsubSingle || plannerNegated;
   if (anyNegated) {
     toolTrace.push('检测到否定表达，已跳过被排除的改动与导出');
     answerParts.push('明白，已按你的要求跳过被否定的操作，不会误改你的报告或触发下载。');
@@ -1321,11 +1403,27 @@ export async function runLifeAgentQuery(
   }
 
   if (wantsExportCsv) {
-    mutations.onDownloadCleanCsv?.();
-    toolTrace.push('生成带 UTF-8 BOM 编码的合并清洗账单 .csv 并触发下载');
-    executedMutations.push('已开始下载合并清洗账单 .csv');
+    const monthMatch = q.match(/(\d{1,2})\s*月/);
+    const wantsLastMonth = /上个?月/.test(q);
+    let filteredForCsv: BillRecord[] | undefined;
+    let scopeLabel = '全部合并清洗账单';
+    if (monthMatch || wantsLastMonth) {
+      const targetMonth = monthMatch
+        ? `${analysis.dateEnd.slice(0, 4) || '2026'}-${String(Number(monthMatch[1])).padStart(2, '0')}`
+        : analysis.practical.monthlyTotals.length >= 2
+          ? analysis.practical.monthlyTotals[analysis.practical.monthlyTotals.length - 2].month
+          : analysis.dateEnd.slice(0, 7);
+      const subRecs = records.filter((r) => r.date.startsWith(targetMonth));
+      if (subRecs.length > 0) {
+        filteredForCsv = subRecs;
+        scopeLabel = `${targetMonth} 月度账单（${subRecs.length} 笔）`;
+      }
+    }
+    mutations.onDownloadCleanCsv?.(filteredForCsv);
+    toolTrace.push(`生成带 UTF-8 BOM 编码的${scopeLabel} .csv 并触发下载`);
+    executedMutations.push(`已开始下载${scopeLabel} .csv`);
     answerParts.push(
-      '已开始下载合并去重后的清洗账单 `.csv`（含 UTF-8 BOM，用 Excel / Numbers / WPS 打开不乱码，保留规范商户、渠道与分类）。'
+      `已开始下载${scopeLabel} \`.csv\`（含 UTF-8 BOM，用 Excel / Numbers / WPS 打开不乱码，保留规范商户、渠道与分类）。`
     );
     actions.push({ id: 'open-exp-csv', label: '在查账台筛选后导出', kind: 'open-explorer' });
   }
@@ -1450,7 +1548,7 @@ export async function runLifeAgentQuery(
 
   if (wantsSavings) {
     const amtMatch =
-      q.match(/(?:省下?|攒下?|存下?|预算|控制在?|留出?)\s*[¥￥]?\s*(\d{2,5})(?!\s*[月日号.])/) ||
+      q.match(/(?:多?省[出下]?|多?攒[出下]?|多?存[出下]?|少花|预算|控制在?|留出?)\s*[¥￥]?\s*(\d{2,5})(?!\s*[月日号.])/) ||
       q.match(/[¥￥]\s*(\d{2,5})/);
     const plannedSaveRaw = Number(getPlannedArgs('simulate_savings')?.targetMonthlySave);
     const plannedSave = Number.isFinite(plannedSaveRaw) && plannedSaveRaw >= 50 && plannedSaveRaw <= 50000
@@ -1462,23 +1560,35 @@ export async function runLifeAgentQuery(
     const effectiveMonths = Math.max(1, analysis.spanDays / 30.4375);
     const subMonthly = Math.round(analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0) / 12);
     const lateMonthlyActual = Math.round(analysis.lateNight.totalAmount / effectiveMonths);
+    const gapToTarget = target ? Math.max(0, target - sim.achievableMonthly) : 0;
+    const targetWeeklyCap = target
+      ? Math.max(
+          80,
+          Math.round(((bp.flexibleMonthly - Math.max(0, target - subMonthly)) / 4.33) / 5) * 5
+        )
+      : bp.suggestedWeeklyCap;
+    const desiredTrimPct = target
+      ? Math.min(35, Math.max(10, Math.round((Math.max(0, target - subMonthly) / Math.max(1, bp.flexibleMonthly)) * 100)))
+      : 15;
     actionCards.budget = {
       fixedMonthly: bp.fixedMonthly,
       flexibleMonthly: bp.flexibleMonthly,
       subMonthly,
       lateMonthly: lateMonthlyActual >= 20 ? Math.round(lateMonthlyActual * 0.4) : 0,
-      suggestedWeeklyCap: bp.suggestedWeeklyCap,
+      suggestedWeeklyCap: target && target > sim.achievableMonthly ? targetWeeklyCap : bp.suggestedWeeklyCap,
       selfCareGoal: sim.wishReward,
-      initialTrimPct: 15,
+      initialTrimPct: desiredTrimPct,
     };
     toolTrace.push(
-      `拆分刚性与弹性花销，测算每周自由预算 ¥${bp.suggestedWeeklyCap} 与无痛月省 ¥${sim.achievableMonthly}`
+      `拆分刚性与弹性花销，测算无痛周预算 ¥${bp.suggestedWeeklyCap}（月省 ¥${sim.achievableMonthly}，已含续费 ¥${subMonthly}/月）${
+        target && gapToTarget > 0 ? `；达成 ¥${target} 需紧缩至 ¥${targetWeeklyCap}/周（缺口 ¥${gapToTarget}/月）` : ''
+      }`
     );
     const budgetIntro = !sim.hasUserTarget
-      ? `按真实账单拆开看，每月固定底线约 ¥${bp.fixedMonthly.toLocaleString()}、弹性吃喝与悦己约 ¥${bp.flexibleMonthly.toLocaleString()}。下个月不用天天记碎账，直接在下方切换「宽松 / 平衡 / 积极」三档微调每周自由额度：`
+      ? `按真实账单拆开看，每月固定底线约 ¥${bp.fixedMonthly.toLocaleString()}、弹性吃喝与悦己约 ¥${bp.flexibleMonthly.toLocaleString()}。推荐无痛每周自由额度 ¥${bp.suggestedWeeklyCap}/周（含续费松绑在内，去重合计月省 ¥${sim.achievableMonthly}），下方可直接切档微调：`
       : sim.goalMet
-        ? `按月均 ¥${sim.avgMonthlySpend.toLocaleString()} 测算，下个月省下 ¥${sim.target} 可行，下方卡片可直接微调三档力度：`
-        : `目前月均支出约 ¥${sim.avgMonthlySpend.toLocaleString()}，硬省 ¥${sim.target} 会太紧；建议先从无痛节奏（月省 ¥${sim.achievableMonthly}，占 ${sim.savePct}%）开始，下方可随时调档：`;
+        ? `按月均 ¥${sim.avgMonthlySpend.toLocaleString()} 测算，下个月省下 ¥${sim.target} 可行：对应每周自由预算 ¥${targetWeeklyCap}/周（含续费月均 ¥${subMonthly} 在内，不重复叠加），下方卡片已自动对齐力度：`
+        : `先说实话：无痛可省合计是 ¥${sim.achievableMonthly}/月（已含续费 ¥${subMonthly}/月，切勿重复相加），离目标 ¥${sim.target} 还差 ¥${gapToTarget}/月。想硬冲 ¥${sim.target}，每周自由预算需从 ¥${bp.suggestedWeeklyCap} 压到 ¥${targetWeeklyCap}/周；若想更舒服，建议先按 ¥${bp.suggestedWeeklyCap}/周执行：`;
     answerParts.push(budgetIntro);
     actions.push({ id: 'jmp-opt', label: '去省心优化台', kind: 'jump-scene', sceneIndex: 8 });
   }
@@ -1577,7 +1687,21 @@ export async function runLifeAgentQuery(
     }
   }
 
-  // Always offer .md export on rich multi-tool checkups
+  // Always offer 1-tap weekly guard action + .md export on rich analytical replies so every answer is actionable!
+  if (
+    !actionCards.budget &&
+    !directCommandHandled &&
+    (wantsAnomalies || wantsTopic || wantsMonthly) &&
+    mutations.onSetWeeklyBudgetCap
+  ) {
+    const cap = analysis.practical.budgetPlan.suggestedWeeklyCap;
+    actions.unshift({
+      id: 'apply-cap-1tap',
+      label: `按 ¥${cap}/周 开启阿宝护航`,
+      kind: 'apply-weekly-cap',
+      weeklyCapValue: cap,
+    });
+  }
   if (toolTrace.length >= 2 && !actions.some((a) => a.kind === 'download-md')) {
     actions.push({ id: 'dl-md-auto', label: '导出年度复盘 .md', kind: 'download-md' });
   }
@@ -1594,7 +1718,7 @@ export async function runLifeAgentQuery(
   // Real Grounded Cloud AI Synthesis (regex-scrubs ONLY phones/bank cards/IDs/emails/order IDs;
   // sends real structured bill summary + exact local tool numbers so AI truly understands and summarizes!)
   let usedLlm = false;
-  if (privacyMode === 'ai-summary' && !quietEditMatch && !wantsQuickLog) {
+  if (privacyMode === 'ai-summary' && !directCommandHandled) {
     const status = await checkServerAiStatus();
     if (status.configured) {
       try {

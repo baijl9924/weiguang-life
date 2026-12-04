@@ -295,12 +295,12 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                   ? `♪ ${currentTrack.titleCn}（${currentTrack.instrumentTag}）· 点击静音`
                   : `开启背景纯音乐 · ${currentTrack.titleCn}`
               }
-              className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
+              className={`pressable inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border transition-colors duration-300 sm:h-[32px] sm:w-[32px] ${pillSurface}`}
             >
               {soundOn ? (
-                <Disc3 className="vinyl-spinning h-3.5 w-3.5" strokeWidth={1.9} />
+                <Disc3 className="vinyl-spinning h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.9} />
               ) : (
-                <VolumeX className="h-3.5 w-3.5" strokeWidth={1.9} />
+                <VolumeX className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.9} />
               )}
             </button>
 
@@ -311,12 +311,12 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                 onClick={onToggleAutoPlay}
                 aria-label={autoPlay ? '暂停自动放映' : '开启自动放映'}
                 title={autoPlay ? '暂停自动播放' : '自动连续放映'}
-                className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
+                className={`pressable inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border transition-colors duration-300 sm:h-[32px] sm:w-[32px] ${pillSurface}`}
               >
                 {autoPlay ? (
-                  <Pause className="h-3 w-3" strokeWidth={2.2} />
+                  <Pause className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={2.2} />
                 ) : (
-                  <Play className="h-3 w-3 translate-x-[0.5px]" strokeWidth={2.2} />
+                  <Play className="h-4 w-4 translate-x-[0.5px] sm:h-3.5 sm:w-3.5" strokeWidth={2.2} />
                 )}
               </button>
             )}
@@ -328,21 +328,24 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                 onClick={onOpenBillExplorer}
                 aria-label="打开查账台"
                 title="查账台 · 搜全账单"
-                className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
+                className={`pressable inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border transition-colors duration-300 sm:h-[32px] sm:w-[32px] ${pillSurface}`}
               >
-                <Search className="h-3.5 w-3.5" strokeWidth={2} />
+                <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={2} />
               </button>
             )}
 
-            {/* Local-Only Privacy Status Icon */}
+            {/* Local-Only / Regex-Scrubbed Privacy Mode Trigger (44px mobile touch height!) */}
             <button
               type="button"
               onClick={() => onOpenDrawer('privacy')}
               aria-label="隐私与模式设置"
-              title={privacyMode === 'local-only' ? '纯本地离线（0 联网）' : '正则脱敏 AI 分析已开'}
-              className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
+              title={privacyMode === 'local-only' ? '纯本地离线（0 联网）' : '正则脱敏 AI 分析已开 · 点此可切纯离线'}
+              className={`pressable inline-flex h-[42px] items-center justify-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors duration-300 sm:h-[32px] sm:px-2 ${pillSurface}`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.9} />
+              <ShieldCheck className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" strokeWidth={1.9} />
+              <span className={isFirst ? 'inline' : 'hidden sm:inline'}>
+                {privacyMode === 'local-only' ? '纯离线' : '隐私'}
+              </span>
             </button>
 
             {/* Import Real WeChat/Alipay Bill (scenes 1..9) */}
@@ -352,7 +355,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                 onClick={() => onOpenDrawer('import')}
                 aria-label="导入微信或支付宝账单"
                 title="导入微信 / 支付宝账单"
-                className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center gap-1 rounded-full text-[11.5px] font-semibold transition-colors duration-300 sm:w-auto sm:px-2.5 ${
+                className={`pressable inline-flex h-[42px] w-[42px] items-center justify-center gap-1 rounded-full text-[11.5px] font-semibold transition-colors duration-300 sm:h-[32px] sm:w-auto sm:px-2.5 ${
                   isLight
                     ? 'bg-[#B72621] text-[#FFF9F0] hover:bg-[#9C1D19]'
                     : isVermilion

@@ -29,6 +29,7 @@ import type {
   SamplePersonaId,
 } from '../types';
 import { SAMPLE_PERSONAS } from '../data/sampleLedger';
+import { buildDuplicateDisputeScript, buildUnsubscribeGuide } from '../engine/actionGuides';
 import {
   buildProactiveSceneBrief,
   runLifeAgentQuery,
@@ -60,36 +61,48 @@ interface ChatTurn {
 const InteractiveBudgetCard: React.FC<{
   budget: AgentBudgetCardData;
   onCopy: (text: string) => void;
-}> = ({ budget, onCopy }) => {
+  onApplyWeeklyCap?: (cap: number) => void;
+}> = ({ budget, onCopy, onApplyWeeklyCap }) => {
   const [trimPct, setTrimPct] = useState<number>(budget.initialTrimPct || 15);
+  const [appliedCap, setAppliedCap] = useState<number | null>(null);
   const discTrim = Math.round((budget.flexibleMonthly * trimPct) / 100);
   const weeklyCap = Math.max(
-    50,
-    Math.round(((budget.flexibleMonthly - discTrim) / 4.33) / 10) * 10
+    80,
+    Math.round(((budget.flexibleMonthly - discTrim) / 4.33) / 5) * 5
   );
   const monthlySave = budget.subMonthly + discTrim + budget.lateMonthly;
   const annualSave = monthlySave * 12;
+  const hasCustomTier =
+    budget.initialTrimPct &&
+    !BUDGET_TIERS.some((t) => t.pct === budget.initialTrimPct);
+  const tierButtons = hasCustomTier
+    ? [...BUDGET_TIERS, { pct: budget.initialTrimPct!, label: `目标 -${budget.initialTrimPct}%` }]
+    : BUDGET_TIERS;
 
   return (
     <div className="mt-3 rounded-xl border border-[#1E6B52]/40 bg-[#14231C]/90 p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-semibold text-[#A7E8CB]">
-          下月自由预算档位（点击微调）
+          下月自由预算档位（点击微调并一键生效）
         </p>
         <span className="font-mono-num text-[10.5px] text-[#E6BC72]">
           年留 ¥{annualSave.toLocaleString()}
         </span>
       </div>
 
-      <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-[#0E1813] p-1">
-        {BUDGET_TIERS.map((tier) => {
+      <div
+        className={`mt-2 grid gap-1 rounded-lg bg-[#0E1813] p-1 ${
+          tierButtons.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
+        }`}
+      >
+        {tierButtons.map((tier) => {
           const active = trimPct === tier.pct;
           return (
             <button
               key={tier.pct}
               type="button"
               onClick={() => setTrimPct(tier.pct)}
-              className={`pressable rounded-md py-1 text-[10.5px] font-medium transition-colors ${
+              className={`pressable rounded-md py-1 text-[10px] font-medium transition-colors ${
                 active
                   ? 'bg-[#E6BC72] font-semibold text-[#1A1106]'
                   : 'text-[#C8BCAE] hover:text-white'
@@ -122,10 +135,23 @@ const InteractiveBudgetCard: React.FC<{
         </div>
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
-        <p className="min-w-0 truncate text-[10.5px] text-[#D7E8DF]">
-          留给「{budget.selfCareGoal}」
-        </p>
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-white/10 pt-2">
+        {onApplyWeeklyCap && (
+          <button
+            type="button"
+            data-testid="budget-apply-weekly-cap"
+            onClick={() => {
+              onApplyWeeklyCap(weeklyCap);
+              setAppliedCap(weeklyCap);
+            }}
+            className="pressable inline-flex shrink-0 items-center gap-1 rounded-full bg-[#8DE0BC] px-2.5 py-1 text-[10.5px] font-semibold text-[#0F241C] hover:bg-[#B2F1D5]"
+          >
+            <Check className="h-3 w-3" />
+            <span>
+              {appliedCap === weeklyCap ? `已应用 ¥${weeklyCap}/周` : `应用 ¥${weeklyCap}/周 到阿宝护航`}
+            </span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() =>
@@ -133,10 +159,10 @@ const InteractiveBudgetCard: React.FC<{
               `【微光慢账 · 下月每周预算计划】\n档位：弹性微调 -${trimPct}%\n固定底线：¥${budget.fixedMonthly}/月\n建议每周自由预算：¥${weeklyCap}/周\n预计每月多留 ¥${monthlySave}（全年 ¥${annualSave}），留给「${budget.selfCareGoal}」`
             )
           }
-          className="pressable inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6BC72] px-2.5 py-1 text-[10.5px] font-semibold text-[#1A1106] hover:bg-[#F3D598]"
+          className="pressable inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E6BC72]/45 bg-[#E6BC72]/12 px-2.5 py-1 text-[10.5px] font-semibold text-[#F5DEB0] hover:bg-[#E6BC72] hover:text-[#1A1106]"
         >
           <Copy className="h-3 w-3" />
-          <span>复制预算计划</span>
+          <span>复制计划</span>
         </button>
       </div>
     </div>
@@ -148,6 +174,8 @@ export interface AgentCopilotPanelProps {
   analysis: LifeAnalysis;
   records: BillRecord[];
   markedSubs: Record<string, boolean>;
+  resolvedSubs?: Record<string, boolean>;
+  resolvedDuplicates?: Record<string, boolean>;
   privacyMode: PrivacyMode;
   aiAvailable: boolean;
   isSample: boolean;
@@ -156,6 +184,10 @@ export interface AgentCopilotPanelProps {
   mobileOpen: boolean;
   directorBrief?: AiDirectorBrief;
   directorLoading?: boolean;
+  weeklyBudgetCap?: number;
+  weeklySpentTotal?: number;
+  onOpenDailyDesk?: () => void;
+  onOpenPayloadPreview?: () => void;
   ledgerResetKey?: string;
   pendingPrompt?: { id: number; text: string } | null;
   onConsumePendingPrompt?: () => void;
@@ -164,6 +196,8 @@ export interface AgentCopilotPanelProps {
   onCloseMobile: () => void;
   onSelectPersona: (persona: SamplePersonaId) => void;
   onToggleMarkSub: (subId: string) => void;
+  onToggleResolvedSub?: (subId: string, subName?: string) => void;
+  onToggleResolvedDup?: (dupId: string, merchant?: string) => void;
   onDownloadSubsIcs: () => void;
   onDownloadMarkdown: () => void;
   onOpenImport: () => void;
@@ -179,6 +213,8 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     analysis,
     records,
     markedSubs,
+    resolvedSubs = {},
+    resolvedDuplicates = {},
     privacyMode,
     aiAvailable,
     isSample,
@@ -186,7 +222,11 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     desktopOpen,
     mobileOpen,
     directorBrief,
-    directorLoading = false,
+    directorLoading: _directorLoading = false,
+    weeklyBudgetCap,
+    weeklySpentTotal = 0,
+    onOpenDailyDesk,
+    onOpenPayloadPreview,
     ledgerResetKey,
     pendingPrompt = null,
     onConsumePendingPrompt,
@@ -195,6 +235,8 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     onCloseMobile,
     onSelectPersona,
     onToggleMarkSub,
+    onToggleResolvedSub,
+    onToggleResolvedDup,
     onDownloadSubsIcs,
     onDownloadMarkdown,
     onOpenImport,
@@ -229,6 +271,20 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     const desktopScrollRef = useRef<HTMLDivElement | null>(null);
     const mobileScrollRef = useRef<HTMLDivElement | null>(null);
 
+    const scrollToLatestExchange = () => {
+      for (const el of [desktopScrollRef.current, mobileScrollRef.current]) {
+        if (!el) continue;
+        const userBubbles = el.querySelectorAll<HTMLElement>('[data-turn-role="user"]');
+        const lastUser = userBubbles[userBubbles.length - 1];
+        if (lastUser) {
+          const topOffset = Math.max(0, lastUser.offsetTop - 4);
+          el.scrollTo({ top: topOffset, behavior: 'smooth' });
+        } else {
+          el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        }
+      }
+    };
+
     const scrollIfNearBottom = (force = false) => {
       for (const el of [desktopScrollRef.current, mobileScrollRef.current]) {
         if (!el) continue;
@@ -243,6 +299,82 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
       () => buildProactiveSceneBrief(sceneIndex, analysis, records),
       [sceneIndex, analysis, records]
     );
+
+    // Scene-Adaptive Dynamic Proactive Questions (refreshes cleanly on every Act transition!)
+    const sceneProactiveMeta = useMemo(() => {
+      const fav = analysis.favoritePlace;
+      const ln = analysis.lateNight;
+      const bp = analysis.practical.budgetPlan;
+      const dup = analysis.practical.duplicateCharges?.[0];
+      const sub1 = analysis.subscriptions[0];
+      const peak = analysis.practical.peakSpendMonth;
+
+      if (sceneIndex === 1) {
+        return {
+          heading: '结合「四季画卷」，直接点一句深挖：',
+          prompts: [
+            peak
+              ? `${peak.label}支出 ¥${peak.total.toLocaleString()} 是全年峰值，主要花在哪了？`
+              : '画出我的 12 个月支出波动柱图并找峰值原因',
+            '帮我对比四季开销节奏，哪一季最节制？',
+            `下个月想轻轻松松省点钱，按 ¥${bp.suggestedWeeklyCap}/周 够不够花？`,
+          ],
+        };
+      }
+      if (sceneIndex === 2 && fav) {
+        return {
+          heading: '结合「偏爱老店」，直接点一句深挖：',
+          prompts: [
+            `我去了「${fav.name}」${fav.visitCount} 次（¥${fav.totalAmount}），在全年吃喝里占比高吗？`,
+            '我今年在咖啡饮品和日常吃喝上分别花了多少？',
+            `不戒掉「${fav.name}」，下月每周自由预算怎么定最舒服？`,
+          ],
+        };
+      }
+      if (sceneIndex === 3) {
+        return {
+          heading: '结合「最晚那盏灯」，直接点一句深挖：',
+          prompts: [
+            ln.count > 0
+              ? `我 22 点后下单 ${ln.count} 次多在${ln.peakWeekday}，帮我分析深夜消费习惯`
+              : '我今年晚间消费规律吗？有没有容易冲动下单的时段？',
+            '帮我总结一下今年的花钱风格，情绪消费多不多？',
+            `把每周自由预算设为 ¥${bp.suggestedWeeklyCap}，帮我开启阿宝护航`,
+          ],
+        };
+      }
+      if (sceneIndex === 4) {
+        return {
+          heading: '结合「城市足迹」，直接点一句深挖：',
+          prompts: [
+            '我今年在交通出行和跨城旅行上一共花了多少？',
+            '我今年最贵的 3 笔大额消费是什么？值不值？',
+            '打开全账单查账台，按金额从高到低排一下',
+          ],
+        };
+      }
+      if (sceneIndex === 8) {
+        return {
+          heading: '结合「省心优化台」，直接点一句执行：',
+          prompts: [
+            dup
+              ? `帮我核对 08-19「${dup.merchant}」两笔 ¥${dup.amount} 并给出止损优先级`
+              : '帮我排一下自动续费的退订优先级',
+            sub1
+              ? `「${sub1.name}」连续扣了 ${sub1.occurrences} 个月，停掉加上弹性压降能省多少？`
+              : '下个月想轻轻松松省出 500 块，每周自由预算留多少合适？',
+            `把每周预算设为 ${Math.max(100, bp.suggestedWeeklyCap - 20)}`,
+          ],
+        };
+      }
+      return {
+        heading:
+          directorBrief?.source === 'cloud'
+            ? 'AI 读完这本账后，最建议你先问这 3 句：'
+            : '结合当前账单，直接点一句试试：',
+        prompts: directorBrief?.proactiveQuestions || STARTER_PROMPTS,
+      };
+    }, [sceneIndex, analysis, directorBrief]);
 
     const copyTextWithToast = async (payload: string, toastText: string) => {
       try {
@@ -275,11 +407,18 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
             onCloseMobile();
           }
         },
-        onDownloadCleanCsv: () => {
+        onDownloadCleanCsv: (filteredRecords) => {
           if (mutations.onDownloadCleanCsv) {
-            mutations.onDownloadCleanCsv();
+            mutations.onDownloadCleanCsv(filteredRecords);
           } else {
             onDownloadCleanCsv();
+          }
+        },
+        onDownloadSubsIcs: () => {
+          if (mutations.onDownloadSubsIcs) {
+            mutations.onDownloadSubsIcs();
+          } else {
+            onDownloadSubsIcs();
           }
         },
       };
@@ -299,7 +438,8 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
           recentHistory
         );
         setTurns((prev) => [...prev, { id: reply.id, role: 'agent', reply }]);
-        requestAnimationFrame(() => scrollIfNearBottom(false));
+        requestAnimationFrame(() => scrollToLatestExchange());
+        window.setTimeout(() => scrollToLatestExchange(), 140);
       } finally {
         setThinking(false);
       }
@@ -347,6 +487,10 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
         await copyTextWithToast(act.copyPayload, '已复制预算计划');
         return;
       }
+      if (act.kind === 'apply-weekly-cap' && typeof act.weeklyCapValue === 'number') {
+        mutations.onSetWeeklyBudgetCap?.(act.weeklyCapValue);
+        return;
+      }
       if (act.kind === 'ask-followup' && act.followupPrompt) {
         void executeQuery(act.followupPrompt);
       }
@@ -359,11 +503,12 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
       if (kind === 'open-explorer') return <Search className="h-3 w-3" />;
       if (kind === 'open-import') return <Upload className="h-3 w-3" />;
       if (kind === 'copy-text') return <Copy className="h-3 w-3" />;
+      if (kind === 'apply-weekly-cap') return <CheckCircle2 className="h-3 w-3" />;
       return null;
     };
 
     const isPrimaryActionKind = (kind: AgentAction['kind']) =>
-      kind === 'download-ics' || kind === 'download-md' || kind === 'download-csv';
+      kind === 'download-ics' || kind === 'download-md' || kind === 'download-csv' || kind === 'apply-weekly-cap';
 
     const renderPanelBody = (isMobileSheet: boolean) => (
       <div className="flex h-full flex-col overflow-hidden text-[#F5ECDE]">
@@ -376,12 +521,17 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h2 className="font-cinema whitespace-nowrap text-[14.5px] tracking-[0.03em] text-[#FFF8EC]">
-                  问微光 · 助手
+                  问微光
                 </h2>
-                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#1E6B52]/35 px-2 py-0.5 text-[10px] font-medium text-[#8DE0BC]">
+                <button
+                  type="button"
+                  onClick={onOpenPayloadPreview}
+                  title="点击亲眼查看实际发给 AI 的脱敏内容"
+                  className="pressable inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#1E6B52]/40 px-2 py-0.5 text-[10px] font-medium text-[#8DE0BC] hover:bg-[#1E6B52]/70"
+                >
                   <ShieldCheck className="h-2.5 w-2.5" />
-                  {privacyMode === 'ai-summary' && aiAvailable ? '正则脱敏' : '纯本地'}
-                </span>
+                  {privacyMode === 'ai-summary' && aiAvailable ? '脱敏验真' : '纯本地验真'}
+                </button>
               </div>
               <p className="truncate text-[10.5px] text-[#BFB2A0]">
                 {privacyMode === 'ai-summary' && aiAvailable
@@ -470,16 +620,39 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
           </div>
         )}
 
-        {/* Main Scrollable Stream */}
-        <div
-          ref={isMobileSheet ? mobileScrollRef : desktopScrollRef}
-          data-scrollable-scene="true"
-          className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-5 py-4"
-        >
+        {/* Permanent Slim Abao Daily Guard Bar (34px, always reachable without pushing prompts off-screen!) */}
+        {onOpenDailyDesk && typeof weeklyBudgetCap === 'number' && (
+          <button
+            type="button"
+            onClick={onOpenDailyDesk}
+            data-testid="copilot-open-daily-desk"
+            className="pressable flex items-center justify-between gap-2 border-b border-[#8DE0BC]/18 bg-[#12241D] px-4 py-1.5 text-left transition-colors hover:bg-[#173026]"
+          >
+            <span className="truncate text-[11px] font-medium text-[#C8FCE8]">
+              阿宝周护航 · 本周余{' '}
+              <strong className="font-mono-num text-[#8DE0BC]">
+                ¥{Math.max(0, weeklyBudgetCap - weeklySpentTotal).toFixed(0)}
+              </strong>{' '}
+              / ¥{weeklyBudgetCap}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#8DE0BC] px-2 py-0.5 text-[10px] font-semibold text-[#0F241C]">
+              <span>日常记一笔</span>
+              <ChevronRight className="h-2.5 w-2.5" />
+            </span>
+          </button>
+        )}
+
+        {/* Main Scrollable Stream with Bottom Safe Padding + Soft Fade Mask */}
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={isMobileSheet ? mobileScrollRef : desktopScrollRef}
+            data-scrollable-scene="true"
+            className="h-full space-y-3 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-12"
+          >
           {/* Proactive Scene-Aware Brief */}
           <div
             key={`brief-${sceneIndex}-${samplePersona}-${records.length}`}
-            className="rounded-2xl border border-[#E6BC72]/20 bg-[#221C17] p-4"
+            className="rounded-2xl border border-[#E6BC72]/20 bg-[#221C17] p-3.5"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#E6BC72]">
@@ -539,32 +712,26 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
             )}
           </div>
 
-          {/* Ledger-Tailored AI Proactive Starter Prompts */}
+          {/* Scene-Adaptive AI Proactive Starter Prompts (zero stale loading label!) */}
           {turns.length === 0 && (
             <div>
-              <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium text-[#C4B7A3]">
-                <span>
-                  {directorBrief?.source === 'cloud'
-                    ? 'AI 读完这本账后，最建议你先问这 3 句：'
-                    : directorLoading
-                      ? '正在结合你的账单定制追问…'
-                      : '结合当前账单，直接点一句试试：'}
-                </span>
+              <div className="mb-2 flex items-center justify-between gap-2 text-[11.5px] font-medium text-[#D2C4B2]">
+                <span>{sceneProactiveMeta.heading}</span>
               </div>
               <div className="space-y-1.5">
-                {(directorBrief?.proactiveQuestions || STARTER_PROMPTS).map((prompt, idx) => (
+                {sceneProactiveMeta.prompts.map((prompt, idx) => (
                   <button
-                    key={`${idx}-${prompt}`}
+                    key={`${sceneIndex}-${idx}-${prompt}`}
                     type="button"
                     onClick={() => void executeQuery(prompt)}
                     className={`pressable flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[13.5px] leading-[1.5] ${
                       idx === 0
-                        ? 'border-[#E6BC72]/40 bg-[#E6BC72]/10 font-medium text-[#F5DEB0] hover:bg-[#E6BC72]/18'
-                        : 'border-white/10 bg-white/[0.03] text-[#EDE1CF] hover:border-[#E6BC72]/42 hover:bg-white/[0.07]'
+                        ? 'border-[#E6BC72]/42 bg-[#E6BC72]/12 font-medium text-[#FCE8BA] hover:bg-[#E6BC72]/20'
+                        : 'border-white/12 bg-white/[0.035] text-[#F2E7D6] hover:border-[#E6BC72]/45 hover:bg-white/[0.08]'
                     }`}
                   >
                     <span>{prompt}</span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#E6BC72]/80" />
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#E6BC72]/85" />
                   </button>
                 ))}
               </div>
@@ -574,7 +741,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
           {/* Live Conversational Replies with Native Interactive Action Cards */}
           {turns.map((turn) =>
             turn.role === 'user' ? (
-              <div key={turn.id} className="flex justify-end">
+              <div key={turn.id} data-turn-role="user" className="flex justify-end">
                 <div className="max-w-[88%] rounded-2xl rounded-br-md bg-[#E6BC72] px-3.5 py-2 text-[13.5px] leading-[1.55] font-medium text-[#1C1208]">
                   {turn.text}
                 </div>
@@ -599,7 +766,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                   </div>
                 )}
 
-                <p className="whitespace-pre-line text-[14px] leading-[1.7] text-[#FFF8EC]">
+                <p className="whitespace-pre-line text-[13.5px] leading-[1.62] text-[#FFF8EC]">
                   {turn.reply.answer}
                 </p>
 
@@ -626,38 +793,83 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                         <div className="mt-2 divide-y divide-white/8">
                           {items.map((sub) => {
                             const checked = Boolean(markedSubs[sub.id]);
+                            const resolved = Boolean(resolvedSubs[sub.id]);
+                            const guide = buildUnsubscribeGuide(sub);
                             return (
                               <div
                                 key={sub.id}
-                                className="flex items-center justify-between gap-2 py-2 first:pt-0.5 last:pb-0.5"
+                                className="space-y-1.5 py-2 first:pt-0.5 last:pb-0.5"
                               >
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-[12px] font-medium text-[#FFF7EA]">
-                                    {sub.name}
-                                  </p>
-                                  <p className="font-mono-num text-[10px] text-[#B8AA98]">
-                                    ¥{sub.avgAmount.toFixed(0)}/月 · 连续 {sub.occurrences} 月 · 下次约 {sub.nextEstimatedDate.slice(5)}
-                                  </p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onToggleMarkSub(sub.id);
-                                    onNotify(
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <p
+                                      className={`truncate text-[12px] font-medium ${
+                                        resolved ? 'text-[#8DE0BC] line-through' : 'text-[#FFF7EA]'
+                                      }`}
+                                    >
+                                      {sub.name}
+                                    </p>
+                                    <p className="font-mono-num text-[10px] text-[#B8AA98]">
+                                      {guide.platformLabel} · ¥{sub.avgAmount.toFixed(0)}/月 · 连续 {sub.occurrences} 月 · 下次约 {sub.nextEstimatedDate.slice(5)}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onToggleMarkSub(sub.id);
+                                      onNotify(
+                                        checked
+                                          ? `已从止损清单移出「${sub.name}」`
+                                          : `已将「${sub.name}」加入止损清单`
+                                      );
+                                    }}
+                                    className={`pressable inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                                       checked
-                                        ? `已从止损清单移出「${sub.name}」`
-                                        : `已将「${sub.name}」加入止损清单`
-                                    );
-                                  }}
-                                  className={`pressable inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition-colors ${
-                                    checked
-                                      ? 'bg-[#1E6B52] text-[#EFFFF7]'
-                                      : 'border border-white/18 bg-white/6 text-[#E4D8C6] hover:border-[#E6BC72]/55 hover:text-[#E6BC72]'
-                                  }`}
-                                >
-                                  <Check className="h-3 w-3" />
-                                  <span>{checked ? '已加入止损清单' : '加入止损清单'}</span>
-                                </button>
+                                        ? 'bg-[#1E6B52] text-[#EFFFF7]'
+                                        : 'border border-white/18 bg-white/6 text-[#E4D8C6] hover:border-[#E6BC72]/55 hover:text-[#E6BC72]'
+                                    }`}
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    <span>{checked ? '已入清单' : '加入止损'}</span>
+                                  </button>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <a
+                                    href={guide.deeplinkUrl}
+                                    title={guide.shortPath}
+                                    className="pressable inline-flex items-center gap-1 rounded-full bg-[#E6BC72] px-2.5 py-0.5 text-[10px] font-semibold text-[#1A1106] hover:bg-[#F3D598]"
+                                  >
+                                    <span>{guide.deeplinkLabel}</span>
+                                    <ChevronRight className="h-2.5 w-2.5" />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void copyTextWithToast(
+                                        guide.copyText,
+                                        `已复制「${sub.name}」${guide.platformLabel}退订步骤`
+                                      )
+                                    }
+                                    className="pressable inline-flex items-center gap-1 rounded-full border border-[#E6BC72]/35 bg-[#E6BC72]/10 px-2 py-0.5 text-[10px] font-medium text-[#F5DEB0] hover:bg-[#E6BC72] hover:text-[#1A1106]"
+                                  >
+                                    <Copy className="h-2.5 w-2.5" />
+                                    <span>复制步骤</span>
+                                  </button>
+                                  {onToggleResolvedSub && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onToggleResolvedSub(sub.id, sub.name)}
+                                      className={`pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                        resolved
+                                          ? 'bg-[#1E6B52] text-[#EFFFF7]'
+                                          : 'border border-white/14 bg-white/[0.04] text-[#D8CBB8] hover:border-[#8DE0BC]/55 hover:text-[#8DE0BC]'
+                                      }`}
+                                    >
+                                      <Check className="h-2.5 w-2.5" />
+                                      <span>{resolved ? '已退订' : '标记已退订'}</span>
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             );
                           })}
@@ -680,31 +892,70 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                         </span>
                       </div>
                       <div className="mt-2 space-y-1.5">
-                        {turn.reply.actionCards.duplicates.items.slice(0, 3).map((dup) => (
-                          <div
-                            key={dup.id}
-                            className="flex items-center justify-between gap-2 rounded-lg bg-[#171310]/85 px-2.5 py-2"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[11.5px] font-medium text-[#FFF7EA]">
-                                {dup.merchant}
-                              </p>
-                              <p className="font-mono-num text-[10px] text-[#BFB2A0]">
-                                {dup.date.slice(5)} · {dup.times.join(' / ')} · 隔 {dup.gapMinutes} 分钟 · ¥{dup.amount.toFixed(2)}×{dup.count}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onOpenBillExplorer({ query: dup.merchant, sort: 'date-desc' });
-                                onCloseMobile();
-                              }}
-                              className="pressable shrink-0 rounded-full border border-[#E6BC72]/45 bg-[#E6BC72]/12 px-2.5 py-1 text-[10.5px] font-semibold text-[#F5DEB0] hover:bg-[#E6BC72] hover:text-[#1A1106]"
+                        {turn.reply.actionCards.duplicates.items.slice(0, 3).map((dup) => {
+                          const isResolved = Boolean(resolvedDuplicates[dup.id]);
+                          const script = buildDuplicateDisputeScript(dup);
+                          return (
+                            <div
+                              key={dup.id}
+                              className="space-y-1.5 rounded-lg bg-[#171310]/85 px-2.5 py-2"
                             >
-                              核对明细
-                            </button>
-                          </div>
-                        ))}
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p
+                                    className={`truncate text-[11.5px] font-medium ${
+                                      isResolved ? 'text-[#8DE0BC] line-through' : 'text-[#FFF7EA]'
+                                    }`}
+                                  >
+                                    {dup.merchant}
+                                  </p>
+                                  <p className="font-mono-num text-[10px] text-[#BFB2A0]">
+                                    {dup.date.slice(5)} · {dup.times.join(' / ')} · 隔 {dup.gapMinutes} 分钟 · ¥{dup.amount.toFixed(2)}×{dup.count}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void copyTextWithToast(
+                                      script,
+                                      `已复制「${dup.merchant}」重复扣款申诉话术`
+                                    )
+                                  }
+                                  className="pressable inline-flex items-center gap-1 rounded-full bg-[#E6BC72] px-2.5 py-0.5 text-[10px] font-semibold text-[#1A1106] hover:bg-[#F3D598]"
+                                >
+                                  <Copy className="h-2.5 w-2.5" />
+                                  <span>复制申诉话术</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onOpenBillExplorer({ query: dup.merchant, sort: 'date-desc' });
+                                    onCloseMobile();
+                                  }}
+                                  className="pressable rounded-full border border-[#E6BC72]/45 bg-[#E6BC72]/12 px-2.5 py-0.5 text-[10px] font-semibold text-[#F5DEB0] hover:bg-[#E6BC72] hover:text-[#1A1106]"
+                                >
+                                  核对明细
+                                </button>
+                                {onToggleResolvedDup && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleResolvedDup(dup.id, dup.merchant)}
+                                    className={`pressable ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                      isResolved
+                                        ? 'bg-[#1E6B52] text-[#EFFFF7]'
+                                        : 'border border-white/14 bg-white/[0.04] text-[#D8CBB8] hover:border-[#8DE0BC]/55 hover:text-[#8DE0BC]'
+                                    }`}
+                                  >
+                                    <Check className="h-2.5 w-2.5" />
+                                    <span>{isResolved ? '已核对' : '标记已核对'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -714,6 +965,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                   <InteractiveBudgetCard
                     budget={turn.reply.actionCards.budget}
                     onCopy={(text) => void copyTextWithToast(text, '已复制预算计划')}
+                    onApplyWeeklyCap={mutations.onSetWeeklyBudgetCap}
                   />
                 )}
 
@@ -744,21 +996,21 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                         ))}
                       </div>
                     ) : (
-                      <div className="mt-2 space-y-1.5">
+                      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
                         {turn.reply.inlineChart.items.map((bar) => (
-                          <div key={bar.label} className="space-y-0.5">
-                            <div className="flex justify-between text-[10.5px]">
-                              <span className="text-[#EAE0D0]">{bar.label}</span>
-                              <span className="font-mono-num text-[#E6BC72]">
+                          <div key={bar.label} className="min-w-0 space-y-1">
+                            <div className="flex items-baseline justify-between gap-1 text-[10.5px]">
+                              <span className="truncate text-[#F2E7D6]">{bar.label}</span>
+                              <span className="font-mono-num shrink-0 text-[#FCE8BA]">
                                 {bar.displayValue}
                               </span>
                             </div>
                             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                               <div
                                 className={`h-full w-full origin-left rounded-full ${
-                                  bar.highlight ? 'bg-[#C96B49]' : 'bg-[#E6BC72]/78'
+                                  bar.highlight ? 'bg-[#C96B49]' : 'bg-[#E6BC72]/82'
                                 }`}
-                                style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, bar.ratio))})` }}
+                                style={{ transform: `scaleX(${Math.max(0.06, Math.min(1, bar.ratio))})` }}
                               />
                             </div>
                           </div>
@@ -808,9 +1060,11 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                         type="button"
                         onClick={() => void handleAction(act)}
                         className={`pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold ${
-                          isPrimaryActionKind(act.kind)
-                            ? 'bg-[#E6BC72] text-[#1A1106] hover:bg-[#F3D598]'
-                            : 'border border-[#E6BC72]/38 bg-[#E6BC72]/10 text-[#F3D598] hover:bg-[#E6BC72]/20'
+                          act.kind === 'apply-weekly-cap'
+                            ? 'bg-[#1E6B52] text-[#EFFFF7] hover:bg-[#258062]'
+                            : isPrimaryActionKind(act.kind)
+                              ? 'bg-[#E6BC72] text-[#1A1106] hover:bg-[#F3D598]'
+                              : 'border border-[#E6BC72]/38 bg-[#E6BC72]/10 text-[#F3D598] hover:bg-[#E6BC72]/20'
                         }`}
                       >
                         {renderActionIcon(act.kind)}
@@ -860,6 +1114,11 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
               </p>
             </div>
           )}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 bottom-0 left-0 h-4 bg-gradient-to-t from-[#171310]/90 to-transparent"
+          />
         </div>
 
         {/* Bottom Natural-Language Ask Bar */}
@@ -904,7 +1163,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
           <aside
             data-testid="agent-copilot-desktop"
             aria-label="问微光生活助手面板"
-            className="relative z-10 hidden h-[min(856px,93dvh)] w-[392px] shrink-0 overflow-hidden rounded-[32px] border border-white/12 bg-[#171310]/94 shadow-[0_32px_84px_-18px_rgba(0,0,0,0.72)] backdrop-blur-md lg:flex lg:flex-col"
+            className="relative z-10 hidden h-[min(856px,93dvh)] w-[430px] shrink-0 overflow-hidden rounded-[32px] border border-[#E6BC72]/22 bg-[#1A1613]/96 shadow-[0_32px_84px_-18px_rgba(0,0,0,0.72)] backdrop-blur-md lg:flex lg:flex-col"
           >
             {renderPanelBody(false)}
           </aside>

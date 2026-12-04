@@ -127,6 +127,20 @@ test('serve-dist: rejects path traversal attempts', async () => {
   }
 });
 
+test('serve-dist: /api/abao/manifest serves Alipay Abao Open-Agent skill protocol JSON', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const res = await fetch(`${baseUrl}/api/abao/manifest`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.agentId, 'weiguang-slowreel-life-agent');
+    assert.equal(data.privacyContract.serverPersistence, false);
+    assert.ok(Array.isArray(data.tools) && data.tools.some((t) => t.name === 'set_weekly_budget_cap'));
+  } finally {
+    server.close();
+  }
+});
+
 test('repo hygiene & zero-CVE dependencies', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
   assert.equal('xlsx' in (pkg.dependencies || {}), false);

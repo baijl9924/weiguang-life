@@ -195,18 +195,31 @@ export function parseAiDirectorBrief(rawContent: string, fallback: AiDirectorBri
 
     const rawActions = Array.isArray(od.actions) ? od.actions : [];
     const validKinds = new Set(['subs', 'duplicates', 'budget', 'late-night', 'general']);
+    const inferKind = (title: string, detail: string, rawKind: unknown): AiDirectorActionItem['kind'] => {
+      const t = title || '';
+      const txt = `${t} ${detail}`;
+      if (/重复扣|扣重|同日两笔|申诉|重复入账/.test(t) || /重复扣|扣重|同日两笔|申诉|重复入账/.test(txt)) return 'duplicates';
+      if (/预算|每周|额度/.test(t)) return 'budget';
+      if (/续费|包月|会员|订阅/.test(t)) return 'subs';
+      if (/深夜|熬夜|晚归|夜宵/.test(t)) return 'late-night';
+      if (/预算|每周|额度/.test(txt)) return 'budget';
+      if (/续费|包月|会员|订阅/.test(txt)) return 'subs';
+      if (/深夜|熬夜|晚归|夜宵/.test(txt)) return 'late-night';
+      return typeof rawKind === 'string' && validKinds.has(rawKind)
+        ? (rawKind as AiDirectorActionItem['kind'])
+        : 'general';
+    };
     const parsedActions: AiDirectorActionItem[] = rawActions
       .slice(0, 3)
       .map((item) => {
         const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+        const detail = typeof obj.detail === 'string' ? obj.detail.trim() : '';
         return {
-          title: typeof obj.title === 'string' ? obj.title.trim() : '',
-          detail: typeof obj.detail === 'string' ? obj.detail.trim() : '',
+          title,
+          detail,
           impactTag: typeof obj.impactTag === 'string' ? obj.impactTag.trim() : '立即可做',
-          kind:
-            typeof obj.kind === 'string' && validKinds.has(obj.kind)
-              ? (obj.kind as AiDirectorActionItem['kind'])
-              : 'general',
+          kind: inferKind(title, detail, obj.kind),
         };
       })
       .filter((a) => a.title.length >= 3 && a.detail.length >= 6);

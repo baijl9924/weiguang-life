@@ -37,6 +37,7 @@ import type {
 } from '../types';
 import { SAMPLE_PERSONAS, SEASON_META, SEASON_ORDER } from '../data/sampleLedger';
 import { parseNaturalQuickInput } from '../engine/aiCompanion';
+import { buildDuplicateDisputeScript, buildUnsubscribeGuide } from '../engine/actionGuides';
 import { formatReadableItem } from '../engine/lifeAnalyzer';
 import { renderReceiptPosterDataUrl, type PosterFinishId } from '../engine/receiptCanvas';
 import type {
@@ -78,7 +79,7 @@ const BARCODE_WIDTHS = [
   3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 2, 1, 3, 1, 2, 3, 1, 2, 4, 1, 2, 3, 1, 2, 1, 3, 2,
 ];
 
-const CATEGORY_BAR_COLORS = ['#2A7A5F', '#C48A3F', '#C46D53', '#4E7496', '#7B6380'];
+const CATEGORY_BAR_COLORS = ['#2A7A5F', '#C48A3F', '#C46D53', '#4E7496', '#7B6380', '#6E7A85'];
 
 const FALLBACK_EXTRA_PERSONAS: Array<{ id: SamplePersonaId; label: string; tagline: string }> = [
   { id: 'creator', label: '深夜创作者', tagline: '灵感咖啡 · 深夜热汤 · 器材投入' },
@@ -192,6 +193,8 @@ export interface CinemaScenesProps {
   privacyMode: PrivacyMode;
   aiAvailable: boolean;
   markedSubs: Record<string, boolean>;
+  resolvedSubs?: Record<string, boolean>;
+  resolvedDuplicates?: Record<string, boolean>;
   posterFinish: PosterFinishId;
   finaleRevealed: boolean;
   curationReport?: MemoryCurationReport | null;
@@ -200,11 +203,17 @@ export interface CinemaScenesProps {
   resumeSceneIndex?: number | null;
   directorBrief?: AiDirectorBrief;
   directorLoading?: boolean;
+  weeklyBudgetCap?: number;
+  weeklySpentTotal?: number;
+  onOpenDailyDesk?: () => void;
+  onOpenPayloadPreview?: () => void;
   onOpenEntryGateway?: () => void;
   onDeepDiveScene?: (sceneIdx: number) => void;
   onOpenCuratorModal?: () => void;
   onOpenMobileAgent?: () => void;
   onToggleMarkSub: (subId: string) => void;
+  onToggleResolvedSub?: (subId: string, subName?: string) => void;
+  onToggleResolvedDup?: (dupId: string, merchant?: string) => void;
   onDownloadSubsIcs: () => void;
   onDownloadMarkdown: () => void;
   onDownloadCleanCsv: () => void;
@@ -253,6 +262,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   privacyMode,
   aiAvailable,
   markedSubs,
+  resolvedSubs = {},
+  resolvedDuplicates = {},
   posterFinish,
   finaleRevealed,
   curationReport = null,
@@ -260,12 +271,18 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   chosenMoodLine = '',
   resumeSceneIndex = null,
   directorBrief,
-  directorLoading = false,
+  directorLoading: _directorLoading = false,
+  weeklyBudgetCap,
+  weeklySpentTotal = 0,
+  onOpenDailyDesk,
+  onOpenPayloadPreview,
   onOpenEntryGateway,
   onDeepDiveScene,
   onOpenCuratorModal,
   onOpenMobileAgent,
   onToggleMarkSub,
+  onToggleResolvedSub,
+  onToggleResolvedDup,
   onDownloadSubsIcs,
   onDownloadMarkdown,
   onDownloadCleanCsv,
@@ -302,12 +319,12 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     if (!note) return null;
     const shell =
       tone === 'light'
-        ? 'border-[#8C6D53]/22 bg-[#FFFBF3]/88 text-[#3A271B]'
+        ? 'border-[#8C6D53]/22 bg-[#FFFBF3]/92 text-[#3A271B]'
         : tone === 'vermilion'
-          ? 'border-[#FCE8BA]/32 bg-[#4A0D0B]/74 text-[#FFF5E5]'
-          : 'border-[#E6BC72]/28 bg-[#171310]/80 text-[#F4E9D8]';
+          ? 'border-[#FCE8BA]/42 bg-[#2B0706]/88 text-[#FFF8EE]'
+          : 'border-[#E6BC72]/30 bg-[#171310]/84 text-[#F7EFE1]';
     const labelColor =
-      tone === 'light' ? 'text-[#9B3424]' : 'text-[#E6BC72]';
+      tone === 'light' ? 'text-[#9B3424]' : 'text-[#FCE8BA]';
     const btnTone =
       tone === 'light'
         ? 'border-[#9B3424]/28 bg-[#9B3424]/8 text-[#9B3424] hover:bg-[#9B3424] hover:text-white'
@@ -322,9 +339,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           <span className={`text-[10.5px] font-semibold tracking-[0.03em] ${labelColor}`}>
             {directorBrief?.source === 'cloud'
               ? '云端 AI 导演手记'
-              : directorLoading
-                ? 'AI 导演手记 · 润色中'
-                : 'AI 导演手记'}
+              : 'AI 导演手记'}
           </span>
           {onDeepDiveScene && (
             <button
@@ -347,11 +362,14 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
   const coverPersonas = useMemo(() => {
     const existingIds = new Set(SAMPLE_PERSONAS.map((p) => p.id));
-    return [
+    const all = [
       ...SAMPLE_PERSONAS,
       ...FALLBACK_EXTRA_PERSONAS.filter((p) => !existingIds.has(p.id)),
     ];
-  }, []);
+    // Pin the currently active persona first so mobile 390px single-row strip ALWAYS shows active selected state!
+    const activeItem = all.find((p) => p.id === samplePersona);
+    return activeItem ? [activeItem, ...all.filter((p) => p.id !== samplePersona)] : all;
+  }, [samplePersona]);
 
   const [hoverPaused, setHoverPaused] = useState(false);
   useEffect(() => {
@@ -580,7 +598,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-0-cover"
-        className={`${stageAnimClass} world-paper-cover relative flex h-full w-full flex-col justify-center gap-3.5 overflow-hidden px-5 pt-[56px] pb-5 sm:px-6`}
+        className={`${stageAnimClass} world-paper-cover relative flex h-full w-full flex-col justify-center gap-3 overflow-hidden px-5 pt-[66px] pb-4 sm:gap-3.5 sm:px-6 sm:pt-[58px] sm:pb-5`}
       >
         {/* Subtle Editorial Paper Framing Accent */}
         <span
@@ -624,11 +642,11 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               className="absolute inset-0"
               style={{
                 background:
-                  'linear-gradient(to top, rgba(22, 12, 8, 0.82) 0%, rgba(22, 12, 8, 0.24) 48%, transparent 76%)',
+                  'linear-gradient(to top, rgba(16, 9, 5, 0.92) 0%, rgba(16, 9, 5, 0.56) 44%, rgba(16, 9, 5, 0.14) 74%, transparent 100%)',
               }}
             />
             {analysis.isSample ? (
-              <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-[#E6BC72]/45 bg-[#171310]/84 px-2.5 py-0.5 text-[10.5px] font-medium text-[#FCE8BA]">
+              <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-[#E6BC72]/45 bg-[#171310]/88 px-2.5 py-0.5 text-[10.5px] font-medium text-[#FCE8BA]">
                 <span>示例演示 · 可换真实账单</span>
               </span>
             ) : analysis.practical.dualSourceMerged ? (
@@ -644,7 +662,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 <span>你的真实账单 · 仅存本机</span>
               </span>
             )}
-            <p className="font-hand absolute right-3.5 bottom-2 left-3.5 whitespace-nowrap text-[15px] leading-snug text-[#FFF9EE] sm:text-[17px]">
+            <p className="font-hand absolute right-3.5 bottom-2 left-3.5 whitespace-nowrap text-[15px] leading-snug text-[#FFF9EE] drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] sm:text-[17px]">
               “这一年过得真快，账单都替你记着。”
             </p>
           </div>
@@ -663,7 +681,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </p>
             </div>
             <div className="px-1.5">
-              <p className="text-[10.5px] text-[#7D6450]">可松绑优化</p>
+              <p className="text-[10.5px] text-[#7D6450]">续费+弹性可省</p>
               <p className="font-mono-num mt-0.5 text-[14px] font-bold text-[#175B43] sm:text-[15px]">
                 {reclaimableAnnual > 0 ? `¥${reclaimableAnnual.toLocaleString()}` : '很清爽'}
               </p>
@@ -671,9 +689,12 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           </div>
 
           {analysis.isSample ? (
-            <div className="stage-reveal-3 mt-2.5">
-              <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="切换体验样本">
-                <span className="mr-0.5 text-[11px] font-medium text-[#7D6450]">体验样本</span>
+            <div className="stage-reveal-3 mt-2.5 flex items-center gap-1.5">
+              <div
+                className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
+                role="radiogroup"
+                aria-label="切换体验样本"
+              >
                 {coverPersonas.map((p) => {
                   const active = samplePersona === p.id;
                   return (
@@ -683,27 +704,27 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                       role="radio"
                       aria-checked={active}
                       onClick={() => onSelectPersona(p.id)}
-                      className={`pressable rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                      className={`pressable inline-flex min-h-[38px] shrink-0 items-center rounded-full border px-3 text-[12px] transition-colors sm:min-h-[30px] sm:px-2.5 sm:text-[11px] ${
                         active
                           ? 'border-[#2A1C12] bg-[#2A1C12] font-semibold text-[#FCE8BA]'
-                          : 'border-[#2A1C12]/14 bg-[#FFFBF4]/80 text-[#5B4535] hover:border-[#B72621]/45 hover:text-[#2A1C12]'
+                          : 'border-[#2A1C12]/16 bg-[#FFFBF4]/86 text-[#4A3627] hover:border-[#B72621]/45 hover:text-[#2A1C12]'
                       }`}
                     >
                       {p.label}
                     </button>
                   );
                 })}
-                {onOpenEntryGateway && (
-                  <button
-                    type="button"
-                    onClick={onOpenEntryGateway}
-                    className="pressable ml-auto inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-[#B72621] hover:underline"
-                  >
-                    <span>选片台</span>
-                    <ChevronRight className="h-3 w-3" />
-                  </button>
-                )}
               </div>
+              {onOpenEntryGateway && (
+                <button
+                  type="button"
+                  onClick={onOpenEntryGateway}
+                  className="pressable inline-flex min-h-[38px] shrink-0 items-center gap-0.5 rounded-full border border-[#B72621]/30 bg-[#FFFBF4] px-2.5 text-[11.5px] font-semibold text-[#B72621] hover:bg-[#B72621] hover:text-white sm:min-h-[30px] sm:text-[11px]"
+                >
+                  <span>选片台</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           ) : (
             <div className="stage-reveal-3 mt-2.5 flex items-center justify-between rounded-xl border border-[#175B43]/18 bg-[#EDF8F3]/85 px-3 py-1.5 text-[11.5px] text-[#174C3A]">
@@ -721,29 +742,50 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           )}
         </div>
 
-        {/* AI Director Personalized Opening Insight (replaces generic static bridge prose!) */}
+        {/* AI Director Personalized Opening Insight (clean 2-tier layout: header + prose + Abao guard footer) */}
         <div
           data-testid="cover-ai-opening-hook"
-          className="stage-reveal-3 relative z-10 rounded-2xl border border-[#2A1C12]/12 bg-[#FFFBF3]/86 px-3.5 py-2.5"
+          className="stage-reveal-3 relative z-10 rounded-2xl border border-[#2A1C12]/12 bg-[#FFFBF3]/90 px-3.5 py-2.5"
         >
-          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="font-semibold text-[#B72621]">
               {directorBrief?.source === 'cloud'
                 ? '云端 AI 导演初读这本账'
-                : directorLoading
-                  ? 'AI 导演正在通读账单…'
-                  : '微光 AI 导演初读这本账'}
+                : '微光 AI 导演初读这本账'}
             </span>
-            {directorBrief?.filmTitle && (
-              <span className="font-cinema truncate text-[11px] font-medium text-[#6B503D]">
-                {directorBrief.filmTitle}
-              </span>
+            {onOpenPayloadPreview && (
+              <button
+                type="button"
+                onClick={onOpenPayloadPreview}
+                className="pressable text-[10.5px] font-medium text-[#5A4231] underline underline-offset-2 hover:text-[#2A1C12]"
+              >
+                脱敏发包验真
+              </button>
             )}
           </div>
-          <p className="mt-1 text-[13.5px] leading-[1.64] text-[#3B291E]">
+          <p className="mt-1 text-[13.5px] leading-[1.6] text-[#2F2016]">
             {directorBrief?.openingHook ||
               '那些认真照顾自己的瞬间，和不知不觉漏掉的小钱，都在这本慢账里替你好好记着——先看懂生活，再轻盈地把钱花在真正爱自己的地方。'}
           </p>
+          {onOpenDailyDesk && typeof weeklyBudgetCap === 'number' && (
+            <div className="mt-2 flex items-center justify-between border-t border-dashed border-[#2A1C12]/12 pt-1.5 text-[11px]">
+              <span className="font-medium text-[#174C3A]">
+                阿宝周护航 · 本周余{' '}
+                <strong className="font-mono-num">
+                  ¥{Math.max(0, weeklyBudgetCap - weeklySpentTotal).toFixed(0)}
+                </strong>{' '}
+                / ¥{weeklyBudgetCap}
+              </span>
+              <button
+                type="button"
+                onClick={onOpenDailyDesk}
+                className="pressable inline-flex items-center gap-0.5 font-semibold text-[#175B43] hover:underline"
+              >
+                <span>日常记一笔</span>
+                <ChevronRight className="h-3 w-3" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Bottom Action Cluster: Import Card + Primary Screening CTA + True Bill Explorer + Mobile Ask Weiguang */}
@@ -761,8 +803,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               <span className="block truncate text-[13.5px] font-semibold text-[#2A1C12]">
                 {analysis.isSample ? '导入我的微信 / 支付宝账单' : '补导或管理微信 / 支付宝账单'}
               </span>
-              <span className="mt-0.5 block truncate text-[10.5px] text-[#68503E]">
-                双账单合并 · 正则脱敏，AI 深度总结
+              <span className="mt-0.5 block truncate text-[11px] text-[#5B4535]">
+                双账单合并 · 粘贴即析 · 正则脱敏
               </span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#2A1C12]/24 bg-[#FAF4E8] px-2.5 py-1 text-[11.5px] font-semibold text-[#2A1C12] transition-colors group-hover:border-[#2A1C12] group-hover:bg-[#2A1C12] group-hover:text-[#FCE8BA]">
@@ -1004,20 +1046,14 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           />
         </div>
 
-        {/* Monumental Repeated Background Typography Echo */}
+        {/* Whisper-Subtle Upper Atmosphere Typography (kept far from white card edges so zero collision!) */}
         <div
           aria-hidden="true"
-          className="stage-parallax-bg font-brush pointer-events-none absolute inset-0 flex flex-col justify-center gap-3 overflow-hidden opacity-[0.075] select-none"
+          className="stage-parallax-bg font-brush pointer-events-none absolute top-14 right-0 left-0 overflow-hidden opacity-[0.032] select-none"
         >
-          {[0, 1, 2, 3, 4].map((row) => (
-            <p
-              key={row}
-              className="whitespace-nowrap text-[66px] leading-none tracking-[0.12em] text-[#FFEAD0]"
-              style={{ transform: `translate3d(${row % 2 === 0 ? '-18px' : '22px'}, 0, 0)` }}
-            >
-              {echoLabel} · {echoLabel}
-            </p>
-          ))}
+          <p className="whitespace-nowrap text-[72px] leading-none tracking-[0.14em] text-[#FFEAD0]">
+            {echoLabel} · {echoLabel}
+          </p>
         </div>
 
         <div
@@ -1052,34 +1088,34 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               <div className="-rotate-[1deg] rounded-2xl bg-[#FFF8EB] p-4 text-[#2A1C12] shadow-[0_22px_44px_-14px_rgba(68,8,10,0.58)]">
                 <div className="flex items-center justify-between border-b border-dashed border-[#2A1C12]/18 pb-2">
                   <span className="font-cinema text-[13px] font-semibold text-[#B72621]">
-                    年度偏爱 · 精神据点
+                    年度偏爱 · 常去的老地方
                   </span>
-                  <span className="font-mono-num text-[11.5px] text-[#6E5643]">
+                  <span className="font-mono-num text-[12px] font-semibold text-[#4A3627]">
                     累计 ¥{fav.totalAmount}
                   </span>
                 </div>
                 <div className="mt-2.5 grid grid-cols-2 gap-3">
                   <div>
-                    <p className="text-[11px] text-[#7D6451]">重逢频率</p>
+                    <p className="text-[11.5px] font-medium text-[#5A4535]">重逢频率</p>
                     <p className="font-cinema tabular-nums mt-0.5 text-[17px] font-semibold text-[#2A1C12]">
                       约每 {fav.avgEveryDays} 天一次
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-[#7D6451]">最熟悉的那口</p>
+                    <p className="text-[11.5px] font-medium text-[#5A4535]">最熟悉的那口</p>
                     <p className="mt-0.5 truncate text-[13.5px] font-semibold text-[#2A1C12]">
                       {fav.topItem}
                     </p>
                   </div>
                 </div>
-                <p className="font-mono-num mt-2 text-[10.5px] text-[#8B725E]">
+                <p className="font-mono-num mt-2 text-[11.5px] font-medium text-[#3E2D20]">
                   从 {fav.firstDate.slice(5).replace('-', '.')} 一直陪你到{' '}
                   {fav.lastDate.slice(5).replace('-', '.')}
                 </p>
               </div>
             )}
 
-            <p className="font-hand text-[19px] leading-[1.55] text-[#FFF3DF]">
+            <p className="font-hand text-[19px] leading-[1.55] text-white drop-shadow-[0_1px_6px_rgba(32,4,4,0.82)]">
               “{fav ? fav.punchLine : '不必每一顿都盛大，能让你安心推门的日常就是好日子。'}”
             </p>
             {renderDirectorNote(directorBrief?.sceneNotes.favorite, 2, 'vermilion')}
@@ -2043,13 +2079,35 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   if (sceneIndex === 8) {
     const duplicateCharges = analysis.practical.duplicateCharges || [];
     const budgetPlan = analysis.practical.budgetPlan;
-    const subAndDupCount = analysis.subscriptions.length + duplicateCharges.length;
     const totalSubAnnual = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
+    const resolvedSubCount = analysis.subscriptions.filter((s) => resolvedSubs[s.id]).length;
+    const resolvedSubAnnual = analysis.subscriptions.reduce(
+      (sum, s) => sum + (resolvedSubs[s.id] ? s.annualEstimate : 0),
+      0
+    );
+    const resolvedDupCount = duplicateCharges.filter((d) => resolvedDuplicates[d.id]).length;
+    const subsTabLabel =
+      analysis.subscriptions.length > 0 && duplicateCharges.length > 0
+        ? `续费 ${analysis.subscriptions.length} · 扣重 ${duplicateCharges.length}`
+        : analysis.subscriptions.length > 0
+          ? `续费 (${analysis.subscriptions.length})`
+          : duplicateCharges.length > 0
+            ? `扣重 (${duplicateCharges.length})`
+            : '续费与防坑';
+
+    const copyHelperText = async (payload: string, toastText: string) => {
+      try {
+        await navigator.clipboard.writeText(payload);
+        onNotify(toastText);
+      } catch {
+        onNotify('当前浏览器限制了剪贴板权限，请手动复制');
+      }
+    };
 
     return (
       <section
         key="scene-8-optimize"
-        className={`${stageAnimClass} world-mint-helper relative flex h-full w-full flex-col overflow-hidden px-4 pt-[64px] pb-14 sm:px-5`}
+        className={`${stageAnimClass} world-mint-helper relative flex h-full w-full flex-col overflow-hidden px-4 pt-[64px] pb-[68px] sm:px-5`}
       >
         {/* Clean Editorial Workbench Header + Direct Bill Explorer & AI Curator Pills */}
         <div className="relative z-10">
@@ -2128,7 +2186,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               [
                 {
                   id: 'subs',
-                  label: subAndDupCount > 0 ? `续费与防坑 (${subAndDupCount})` : '续费与防坑',
+                  label: subsTabLabel,
                 },
                 { id: 'habits', label: '账单体检' },
                 { id: 'quick', label: '随手记' },
@@ -2163,229 +2221,371 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           </div>
         </div>
 
-        {/* Scrollable Practical Paper Workbench Body */}
-        <div
-          data-scrollable-scene="true"
-          {...cardHoverHandlers}
-          className="stage-reveal-4 relative z-10 mt-3 flex-1 overflow-y-auto overscroll-contain pr-0.5 pb-2"
-        >
-          <div key={activeCareTab} className="season-backdrop-fade space-y-2.5">
-            {/* TAB 1: 续费与防坑 */}
-            {activeCareTab === 'subs' && (
-              <>
-                {/* AI Ledger Diagnosis & 3 Concrete Action Plan Card */}
-                {directorBrief && directorBrief.optimizeDiagnosis.actions.length > 0 && (
-                  <div
-                    data-testid="scene-8-ai-diagnosis"
-                    className="rounded-2xl border border-[#174C3A]/24 bg-[#142D23] p-3.5 text-[#ECFDF5] shadow-[0_14px_28px_-14px_rgba(18,52,39,0.5)]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold tracking-[0.03em] text-[#95E4C5]">
-                        {directorBrief.source === 'cloud'
-                          ? '云端 AI 账单体检 · 3 步止损行动'
-                          : '微光 AI 账单体检 · 3 步止损行动'}
-                      </span>
-                      {onDeepDiveScene && (
-                        <button
-                          type="button"
-                          onClick={() => onDeepDiveScene(8)}
-                          className="pressable inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#95E4C5]/40 bg-[#95E4C5]/12 px-2 py-0.5 text-[10.5px] font-semibold text-[#D6FFEE] hover:bg-[#95E4C5] hover:text-[#112A20]"
-                        >
-                          <span>让 AI 排先后顺序</span>
-                          <ChevronRight className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                    <p className="mt-1 text-[13.5px] font-semibold leading-snug text-white">
-                      {directorBrief.optimizeDiagnosis.headline}
-                    </p>
-                    <div className="mt-2.5 space-y-1.5">
-                      {directorBrief.optimizeDiagnosis.actions.map((act, idx) => (
+        {/* Scrollable Practical Paper Workbench Body + Non-Overlapping Bottom Status Strip */}
+        <div className="stage-reveal-4 relative z-10 mt-2.5 flex min-h-0 flex-1 flex-col">
+          <div
+            data-scrollable-scene="true"
+            {...cardHoverHandlers}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 pb-4"
+          >
+            <div key={activeCareTab} className="season-backdrop-fade space-y-2.5">
+              {/* TAB 1: 续费与防坑 */}
+              {activeCareTab === 'subs' && (
+                <>
+                  {/* Live Weekly Free-Budget Progress Guard Strip (synced with Abao Daily Desk!) */}
+                  {typeof weeklyBudgetCap === 'number' && (
+                    <div
+                      data-testid="scene-8-weekly-guard"
+                      className="rounded-2xl border border-[#175B43]/24 bg-white/94 px-3.5 py-2.5 text-[#143026]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-semibold text-[#174C3A]">
+                          本周自由预算 · 余{' '}
+                          <span className="font-mono-num text-[#B72621]">
+                            ¥{Math.max(0, weeklyBudgetCap - weeklySpentTotal).toFixed(0)}
+                          </span>{' '}
+                          / ¥{weeklyBudgetCap}
+                        </span>
+                        {onOpenDailyDesk && (
+                          <button
+                            type="button"
+                            onClick={onOpenDailyDesk}
+                            className="pressable inline-flex items-center gap-0.5 rounded-full bg-[#174C3A] px-2.5 py-0.5 text-[10.5px] font-semibold text-white hover:bg-[#1E6B52]"
+                          >
+                            <span>一句话记一笔</span>
+                            <ChevronRight className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#174C3A]/12">
                         <div
-                          key={`${act.title}-${idx}`}
-                          className="rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[12px] font-semibold text-[#FFFDF7]">
-                              {act.title}
-                            </span>
-                            <span className="font-mono-num shrink-0 rounded-md bg-[#E6BC72]/22 px-1.5 py-0.5 text-[10px] font-semibold text-[#FCE8BA]">
-                              {act.impactTag}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-[11.5px] leading-[1.52] text-[#CBE7DC]">
-                            {act.detail}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {aiCareNote && (
-                  <div className="rounded-2xl border border-[#1E7C5B]/22 bg-[#E7F7F0] px-3.5 py-2.5 text-[11.5px] leading-[1.6] text-[#174636]">
-                    <span className="font-semibold">微光轻语：</span>
-                    {aiCareNote}
-                  </div>
-                )}
-
-                {/* Warm Amber-Sage Duplicate Charge Gentle Checkup */}
-                {duplicateCharges.length > 0 && (
-                  <div className="rounded-2xl border border-[#C68B3C]/34 bg-[#FFF9ED] p-3.5 text-[#3B2A14]">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8C4D14]">
-                        <Clock className="h-3.5 w-3.5 text-[#C68B3C]" />
-                        <span>疑似同日重复扣款提醒（{duplicateCharges.length} 处）</span>
-                      </p>
-                      <span className="text-[10px] text-[#8E6F47]">顺手核对一眼</span>
-                    </div>
-                    <p className="mt-1 text-[11px] leading-[1.55] text-[#6E5332]">
-                      可能是扫码连点，也可能是同天顺手多买了一单，有空点开核对一下就好。
-                    </p>
-                    <ul className="mt-2 space-y-1.5">
-                      {duplicateCharges.map((dup) => (
-                        <li
-                          key={dup.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-[#C68B3C]/22 bg-white/85 px-3 py-2"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[12.5px] font-semibold text-[#2E2010]">
-                              {dup.merchant}
-                            </p>
-                            <p className="font-mono-num mt-0.5 text-[10.5px] text-[#7D613E]">
-                              {dup.date.slice(5)} · {dup.times.join(' / ')} · 间隔 {dup.gapMinutes} 分钟
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="font-mono-num text-[12.5px] font-bold text-[#9A5218]">
-                              ¥{dup.amount.toFixed(2)}×{dup.count}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onOpenBillExplorer({ query: dup.merchant })}
-                              className="pressable rounded-full border border-[#9A5218]/30 bg-[#FFF4DF] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#8C4D14] hover:bg-[#9A5218] hover:text-white"
-                            >
-                              核对明细
-                            </button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Verified Recurring Subscriptions */}
-                {analysis.subscriptions.length === 0 ? (
-                  <div className="rounded-2xl border border-[#174C3A]/12 bg-white/90 p-4 text-center text-xs leading-[1.7] text-[#3C5C4F]">
-                    这份账单里没有发现连续多月自动扣款的隐形会员，把生活打理得很轻盈。
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {analysis.subscriptions.map((sub) => {
-                      const checked = Boolean(markedSubs[sub.id]);
-                      const expanded = expandedSubId === sub.id;
-                      const bouquets = Math.max(1, Math.round(sub.annualEstimate / 35));
-                      return (
-                        <div
-                          key={sub.id}
-                          className={`rounded-2xl border p-3.5 transition-colors ${
-                            checked
-                              ? 'border-[#1E7C5B] bg-[#E8F8F1]'
-                              : 'border-[#174C3A]/12 bg-white/94'
+                          className={`h-full w-full origin-left rounded-full transition-transform duration-300 ${
+                            weeklySpentTotal > weeklyBudgetCap ? 'bg-[#B72621]' : 'bg-[#175B43]'
                           }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setExpandedSubId(expanded ? null : sub.id)}
-                              className="min-w-0 flex-1 text-left"
-                            >
-                              <p className="flex items-center gap-1 truncate text-[13.5px] font-semibold text-[#163026]">
-                                <span className="truncate">{sub.name}</span>
-                                <ChevronDown
-                                  className={`h-3.5 w-3.5 shrink-0 text-[#527366] transition-transform ${
-                                    expanded ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </p>
-                              <p className="font-mono-num mt-0.5 text-[10.5px] text-[#527366]">
-                                连续 {sub.occurrences} 月 · ¥{sub.avgAmount.toFixed(2)}/月 · 下次约{' '}
-                                {sub.nextEstimatedDate.slice(5)}
-                              </p>
-                            </button>
-                            <span className="font-mono-num shrink-0 text-[13px] font-bold text-[#9A4222]">
-                              ¥{sub.annualEstimate}/年
-                            </span>
-                          </div>
+                          style={{
+                            transform: `scaleX(${Math.max(0.04, Math.min(1, weeklySpentTotal / Math.max(1, weeklyBudgetCap)))})`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
-                          {expanded && (
-                            <div className="mt-2 rounded-xl bg-[#F2F9F6] px-3 py-2 text-[10.5px] text-[#355A4B]">
-                              <p className="font-medium text-[#174C3A]">
-                                已核验扣款月份（共 {sub.chargeMonths.length} 期）：
-                              </p>
-                              <p className="font-mono-num mt-1 leading-relaxed">
-                                {sub.chargeMonths.join(' · ')}
-                              </p>
+                  {/* AI Ledger Diagnosis & 3 Concrete Action Plan Card */}
+                  {directorBrief && directorBrief.optimizeDiagnosis.actions.length > 0 ? (
+                    <div
+                      data-testid="scene-8-ai-diagnosis"
+                      className="rounded-2xl border border-[#174C3A]/24 bg-[#142D23] p-3.5 text-[#ECFDF5] shadow-[0_14px_28px_-14px_rgba(18,52,39,0.5)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-semibold tracking-[0.03em] text-[#95E4C5]">
+                          {directorBrief.source === 'cloud'
+                            ? '云端 AI 账单体检 · 3 步止损行动'
+                            : '微光 AI 账单体检 · 3 步止损行动'}
+                        </span>
+                        {onDeepDiveScene && (
+                          <button
+                            type="button"
+                            onClick={() => onDeepDiveScene(8)}
+                            className="pressable inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#95E4C5]/40 bg-[#95E4C5]/12 px-2 py-0.5 text-[10px] font-semibold text-[#D6FFEE] hover:bg-[#95E4C5] hover:text-[#112A20]"
+                          >
+                            <span>让 AI 排先后顺序</span>
+                            <ChevronRight className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[13px] font-semibold leading-snug text-white">
+                        {directorBrief.optimizeDiagnosis.headline}
+                      </p>
+                      <div className="mt-2 space-y-1.5">
+                        {directorBrief.optimizeDiagnosis.actions.map((act, idx) => (
+                          <div
+                            key={`${act.title}-${idx}`}
+                            className="rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11.5px] font-semibold text-[#FFFDF7]">
+                                {act.title}
+                              </span>
+                              <span className="font-mono-num shrink-0 rounded-md bg-[#E6BC72]/22 px-1.5 py-0.5 text-[10px] font-semibold text-[#FCE8BA]">
+                                {act.impactTag}
+                              </span>
                             </div>
-                          )}
+                            <p className="mt-0.5 text-[11px] leading-[1.48] text-[#CBE7DC]">
+                              {act.detail}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : aiCareNote ? (
+                    <div className="rounded-2xl border border-[#1E7C5B]/22 bg-[#E7F7F0] px-3.5 py-2.5 text-[11.5px] leading-[1.6] text-[#174636]">
+                      <span className="font-semibold">微光轻语：</span>
+                      {aiCareNote}
+                    </div>
+                  ) : null}
 
-                          <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-[#174C3A]/12 pt-2">
-                            <span className="inline-flex items-center gap-1 text-[11px] text-[#2F6A54]">
-                              <Flower2 className="h-3 w-3" />
-                              约 {bouquets} 束鲜花
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onToggleMarkSub(sub.id)}
-                              className={`pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold ${
-                                checked
-                                  ? 'bg-[#174C3A] text-white'
-                                  : 'bg-[#174C3A]/10 text-[#174C3A] hover:bg-[#174C3A] hover:text-white'
+                  {/* Warm Amber-Sage Duplicate Charge Checkup with Dispute Script + Status Backfill */}
+                  {duplicateCharges.length > 0 && (
+                    <div
+                      data-testid="scene-8-duplicates-card"
+                      className="rounded-2xl border border-[#C68B3C]/34 bg-[#FFF9ED] p-3.5 text-[#3B2A14]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8C4D14]">
+                          <Clock className="h-3.5 w-3.5 text-[#C68B3C]" />
+                          <span>疑似同日重复扣款（{duplicateCharges.length} 处）</span>
+                        </p>
+                        <span className="font-mono-num text-[10px] font-medium text-[#8E6F47]">
+                          {resolvedDupCount > 0 ? `已核对 ${resolvedDupCount}/${duplicateCharges.length}` : '含申诉话术'}
+                        </span>
+                      </div>
+                      <ul className="mt-2 space-y-1.5">
+                        {duplicateCharges.map((dup) => {
+                          const isResolved = Boolean(resolvedDuplicates[dup.id]);
+                          const script = buildDuplicateDisputeScript(dup);
+                          return (
+                            <li
+                              key={dup.id}
+                              className={`rounded-xl border px-3 py-2 transition-colors ${
+                                isResolved
+                                  ? 'border-[#1E7C5B]/35 bg-[#EDF8F3]'
+                                  : 'border-[#C68B3C]/24 bg-white/90'
                               }`}
                             >
-                              <Check className="h-3 w-3" />
-                              <span>{checked ? '已加入止损清单' : '加入止损清单'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p
+                                    className={`truncate text-[12.5px] font-semibold ${
+                                      isResolved ? 'text-[#175B43] line-through' : 'text-[#2E2010]'
+                                    }`}
+                                  >
+                                    {dup.merchant}
+                                  </p>
+                                  <p className="font-mono-num mt-0.5 text-[10.5px] text-[#6E5332]">
+                                    {dup.date.slice(5)} · {dup.times.join(' / ')} · 间隔 {dup.gapMinutes} 分钟
+                                  </p>
+                                </div>
+                                <span className="font-mono-num shrink-0 text-[12.5px] font-bold text-[#9A5218]">
+                                  ¥{dup.amount.toFixed(2)}×{dup.count}
+                                </span>
+                              </div>
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-dashed border-[#C68B3C]/22 pt-1.5">
+                                <button
+                                  type="button"
+                                  data-testid={`dup-copy-script-${dup.id}`}
+                                  onClick={() =>
+                                    void copyHelperText(
+                                      script,
+                                      `已复制「${dup.merchant}」重复扣款申诉话术，可直接发给商家或支付客服`
+                                    )
+                                  }
+                                  className="pressable inline-flex items-center gap-1 rounded-full bg-[#9A5218] px-2.5 py-0.5 text-[10.5px] font-semibold text-white hover:bg-[#7A3F10]"
+                                >
+                                  <Copy className="h-2.5 w-2.5" />
+                                  <span>复制申诉话术</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenBillExplorer({ query: dup.merchant })}
+                                  className="pressable rounded-full border border-[#9A5218]/30 bg-[#FFF4DF] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#8C4D14] hover:bg-[#9A5218] hover:text-white"
+                                >
+                                  核对明细
+                                </button>
+                                {onToggleResolvedDup && (
+                                  <button
+                                    type="button"
+                                    data-testid={`dup-toggle-resolved-${dup.id}`}
+                                    onClick={() => onToggleResolvedDup(dup.id, dup.merchant)}
+                                    className={`pressable ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                                      isResolved
+                                        ? 'bg-[#175B43] text-white'
+                                        : 'border border-[#174C3A]/24 bg-white text-[#174C3A] hover:bg-[#174C3A] hover:text-white'
+                                    }`}
+                                  >
+                                    <Check className="h-2.5 w-2.5" />
+                                    <span>{isResolved ? '已核对' : '标记已核对'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
 
-                {/* Unified Bottom Action Bar: .ics | .csv | .md | Cancel Guide */}
-                <div className="rounded-2xl bg-[#174C3A] p-3 text-white">
-                  <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                    <span className="truncate">
-                      {reviewedAnnualSave > 0 ? (
-                        <>
-                          止损清单明年省{' '}
-                          <strong className="font-mono-num text-[#FCE8BA]">
-                            ¥{reviewedAnnualSave}
-                          </strong>
-                        </>
-                      ) : totalSubAnnual > 0 ? (
-                        <>
-                          持续续费年计{' '}
-                          <strong className="font-mono-num text-[#FCE8BA]">¥{totalSubAnnual}</strong>
-                        </>
-                      ) : (
-                        <>随时导出整理好的本地账单与复盘</>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyActionMemo}
-                      className="pressable inline-flex shrink-0 items-center gap-1 text-[10.5px] text-[#CBEAD9] hover:text-white"
-                    >
-                      {copiedMemo ? (
-                        <ClipboardCheck className="h-3 w-3" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                      <span>{copiedMemo ? '已复制' : '复制备忘'}</span>
-                    </button>
-                  </div>
+                  {/* Verified Recurring Subscriptions with Exact Platform Cancel Steps + Status Backfill */}
+                  {analysis.subscriptions.length === 0 ? (
+                    <div className="rounded-2xl border border-[#174C3A]/12 bg-white/90 p-4 text-center text-xs leading-[1.7] text-[#3C5C4F]">
+                      这份账单里没有发现连续多月自动扣款的隐形会员，把生活打理得很轻盈。
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {analysis.subscriptions.map((sub) => {
+                        const checked = Boolean(markedSubs[sub.id]);
+                        const resolved = Boolean(resolvedSubs[sub.id]);
+                        const expanded = expandedSubId === sub.id;
+                        const bouquets = Math.max(1, Math.round(sub.annualEstimate / 35));
+                        const guide = buildUnsubscribeGuide(sub);
+                        return (
+                          <div
+                            key={sub.id}
+                            className={`rounded-2xl border p-3 transition-colors ${
+                              resolved
+                                ? 'border-[#175B43] bg-[#E2F6EC]'
+                                : checked
+                                  ? 'border-[#1E7C5B] bg-[#E8F8F1]'
+                                  : 'border-[#174C3A]/14 bg-white/95'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedSubId(expanded ? null : sub.id)}
+                                className="min-w-0 flex-1 text-left"
+                              >
+                                <p className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-[#163026]">
+                                  <span className={`truncate ${resolved ? 'line-through opacity-75' : ''}`}>
+                                    {sub.name}
+                                  </span>
+                                  <span className="shrink-0 rounded bg-[#174C3A]/10 px-1.5 py-0.5 text-[9.5px] font-medium text-[#174C3A]">
+                                    {guide.platformLabel}
+                                  </span>
+                                  <ChevronDown
+                                    className={`h-3.5 w-3.5 shrink-0 text-[#527366] transition-transform ${
+                                      expanded ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </p>
+                                <p className="font-mono-num mt-0.5 text-[10.5px] text-[#4C6D60]">
+                                  连续 {sub.occurrences} 月 · ¥{sub.avgAmount.toFixed(2)}/月 · 下次约{' '}
+                                  {sub.nextEstimatedDate.slice(5)}
+                                </p>
+                              </button>
+                              <span className="font-mono-num shrink-0 text-[13px] font-bold text-[#9A4222]">
+                                ¥{sub.annualEstimate}/年
+                              </span>
+                            </div>
+
+                            <p className="mt-1.5 rounded-lg bg-[#F2F8F5] px-2.5 py-1 text-[10.5px] text-[#285343]">
+                              退订路径：{guide.shortPath}
+                            </p>
+
+                            {expanded && (
+                              <div className="mt-2 rounded-xl bg-[#F2F9F6] px-3 py-2 text-[10.5px] text-[#355A4B]">
+                                <p className="font-medium text-[#174C3A]">
+                                  已核验扣款月份（共 {sub.chargeMonths.length} 期）：
+                                </p>
+                                <p className="font-mono-num mt-1 leading-relaxed">
+                                  {sub.chargeMonths.join(' · ')}
+                                </p>
+                              </div>
+                            )}
+
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-dashed border-[#174C3A]/12 pt-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <a
+                                  href={guide.deeplinkUrl}
+                                  data-testid={`sub-deeplink-${sub.id}`}
+                                  title={guide.shortPath}
+                                  className="pressable inline-flex items-center gap-1 rounded-full bg-[#174C3A] px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-[#1E6B52]"
+                                >
+                                  <span>{guide.deeplinkLabel}</span>
+                                  <ChevronRight className="h-2.5 w-2.5" />
+                                </a>
+                                <button
+                                  type="button"
+                                  data-testid={`sub-copy-steps-${sub.id}`}
+                                  onClick={() =>
+                                    void copyHelperText(
+                                      guide.copyText,
+                                      `已复制「${sub.name}」${guide.platformLabel}退订步骤`
+                                    )
+                                  }
+                                  className="pressable inline-flex items-center gap-1 rounded-full border border-[#174C3A]/28 bg-white px-2 py-1 text-[10.5px] font-semibold text-[#174C3A] hover:bg-[#174C3A] hover:text-white"
+                                >
+                                  <Copy className="h-2.5 w-2.5" />
+                                  <span>复制步骤</span>
+                                </button>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                {onToggleResolvedSub && (
+                                  <button
+                                    type="button"
+                                    data-testid={`sub-toggle-resolved-${sub.id}`}
+                                    onClick={() => onToggleResolvedSub(sub.id, sub.name)}
+                                    className={`pressable inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
+                                      resolved
+                                        ? 'bg-[#145B41] text-white'
+                                        : 'border border-[#174C3A]/20 bg-[#F4FAF7] text-[#174C3A] hover:bg-[#145B41] hover:text-white'
+                                    }`}
+                                  >
+                                    <Check className="h-2.5 w-2.5" />
+                                    <span>{resolved ? '已退订' : '标记已退订'}</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleMarkSub(sub.id)}
+                                  title={`停掉约可换 ${bouquets} 束鲜花`}
+                                  className={`pressable inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-semibold ${
+                                    checked
+                                      ? 'bg-[#174C3A] text-white'
+                                      : 'bg-[#174C3A]/10 text-[#174C3A] hover:bg-[#174C3A] hover:text-white'
+                                  }`}
+                                >
+                                  <Flower2 className="h-2.5 w-2.5" />
+                                  <span>{checked ? '已入清单' : '止损'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Unified Bottom Action Bar: .ics | .csv | .md | Cancel Guide */}
+                  <div className="rounded-2xl bg-[#174C3A] p-3 text-white">
+                    <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                      <span className="truncate">
+                        {resolvedSubCount > 0 ? (
+                          <>
+                            已回填退订 {resolvedSubCount}/{analysis.subscriptions.length} 项 · 实省{' '}
+                            <strong className="font-mono-num text-[#FCE8BA]">
+                              ¥{resolvedSubAnnual}/年
+                            </strong>
+                          </>
+                        ) : reviewedAnnualSave > 0 ? (
+                          <>
+                            止损清单明年省{' '}
+                            <strong className="font-mono-num text-[#FCE8BA]">
+                              ¥{reviewedAnnualSave}
+                            </strong>
+                          </>
+                        ) : totalSubAnnual > 0 ? (
+                          <>
+                            持续续费年计{' '}
+                            <strong className="font-mono-num text-[#FCE8BA]">¥{totalSubAnnual}</strong>
+                          </>
+                        ) : (
+                          <>随时导出整理好的本地账单与复盘</>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyActionMemo}
+                        className="pressable inline-flex shrink-0 items-center gap-1 text-[10.5px] text-[#CBEAD9] hover:text-white"
+                      >
+                        {copiedMemo ? (
+                          <ClipboardCheck className="h-3 w-3" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>{copiedMemo ? '已复制' : '复制备忘'}</span>
+                      </button>
+                    </div>
 
                   <div className="mt-2.5 grid grid-cols-2 gap-1.5">
                     <button
@@ -2508,17 +2708,17 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                     </div>
                   </div>
 
-                  {/* 2. 5 大消费板块占比条 (Click any category -> BillExplorerSheet!) */}
+                  {/* 2. 全量消费板块结构（100% 金额与占比对账） */}
                   {analysis.practical.categoryBreakdown.length > 0 && (
                     <div className="rounded-2xl border border-[#174C3A]/10 bg-white/94 p-3.5">
                       <div className="flex items-baseline justify-between gap-2">
                         <p className="text-[11.5px] font-semibold text-[#174C3A]">
-                          5 大消费板块结构
+                          消费板块结构（100% 对账）
                         </p>
                         <span className="text-[10.5px] text-[#4B7566]">点板块查明细</span>
                       </div>
                       <div className="mt-2.5 space-y-2">
-                        {analysis.practical.categoryBreakdown.slice(0, 5).map((cat, idx) => {
+                        {analysis.practical.categoryBreakdown.map((cat, idx) => {
                           const barColor = CATEGORY_BAR_COLORS[idx % CATEGORY_BAR_COLORS.length];
                           return (
                             <button
@@ -2772,6 +2972,17 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </div>
             )}
           </div>
+          </div>
+          {activeCareTab === 'subs' && analysis.subscriptions.length > 0 && (
+            <div className="mt-1.5 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#174C3A]/16 bg-white/94 px-3 py-1.5 text-[11px] text-[#174C3A]">
+              <span className="truncate font-medium">
+                下翻查看 {analysis.subscriptions.length} 项续费退订直达与 .ics 导出
+              </span>
+              <span className="font-mono-num shrink-0 font-bold text-[#9A4222]">
+                年计 ¥{totalSubAnnual}
+              </span>
+            </div>
+          )}
         </div>
       </section>
     );

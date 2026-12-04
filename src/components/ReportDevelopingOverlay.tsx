@@ -212,29 +212,29 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
         </button>
       </div>
 
-      {/* Center Developing Stage */}
-      <div className="my-auto space-y-4 py-2">
+      {/* Center Developing Stage (balanced vertical rhythm — zero dead top/bottom voids!) */}
+      <div className="flex flex-1 flex-col justify-evenly gap-3 py-3">
         <div>
           <div className="flex items-baseline justify-between gap-2">
-            <p className="font-mono-num text-[11.5px] text-[#E6BC72]">
+            <p className="font-mono-num text-[12px] text-[#E6BC72]">
               已扫描{' '}
-              <span ref={counterRef} className="text-[15px] font-bold text-[#FFF8EC]">
+              <span ref={counterRef} className="text-[16px] font-bold text-[#FFF8EC]">
                 {analysis.totalRecords}
               </span>{' '}
               笔流水 · 跨越 {analysis.spanDays} 天
             </p>
-            <span className="inline-flex items-center gap-1 text-[10.5px] text-[#8DE0BC]">
-              <ShieldCheck className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9AF0C8]">
+              <ShieldCheck className="h-3.5 w-3.5" />
               <span>正则脱敏护航</span>
             </span>
           </div>
 
-          <h2 className="font-brush mt-1 text-[26px] leading-[1.2] tracking-[0.04em] text-[#FFF9EE]">
+          <h2 className="font-brush mt-1.5 text-[27px] leading-[1.2] tracking-[0.04em] text-[#FFF9EE]">
             {isDone ? `${yearStr} 年度放映与 AI 导读已就绪` : `正在替你显影 ${yearStr} 的生活胶片`}
           </h2>
 
           {/* Composite-only scaleX scanner progress bar */}
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/12">
             <div
               className="h-full w-full origin-left rounded-full bg-[#E6BC72] transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
               style={{ transform: `scaleX(${progressScale})` }}
@@ -242,15 +242,37 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
           </div>
         </div>
 
+        {/* Live 3-Column Darkroom Scan Telemetry Strip */}
+        <div className="grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-[#221B16]/90 py-2.5 text-center">
+          <div className="px-2">
+            <p className="text-[10.5px] text-[#D2C4B2]">全年总支出</p>
+            <p className="font-mono-num mt-0.5 text-[14px] font-bold text-[#FFF8EC]">
+              ¥{analysis.practical.totalSpend.toLocaleString()}
+            </p>
+          </div>
+          <div className="px-2">
+            <p className="text-[10.5px] text-[#D2C4B2]">检出续费/扣重</p>
+            <p className="font-mono-num mt-0.5 text-[14px] font-bold text-[#FCE8BA]">
+              {subCount} 续 · {dupCount} 重
+            </p>
+          </div>
+          <div className="px-2">
+            <p className="text-[10.5px] text-[#D2C4B2]">建议每周额度</p>
+            <p className="font-mono-num mt-0.5 text-[14px] font-bold text-[#9AF0C8]">
+              ¥{analysis.practical.budgetPlan.suggestedWeeklyCap}/周
+            </p>
+          </div>
+        </div>
+
         {/* 4-Stage Real Agent Pipeline Checklist */}
-        <ul className="space-y-1.5 rounded-2xl border border-white/10 bg-[#201A15]/92 px-3.5 py-3 text-[12px]">
+        <ul className="space-y-2 rounded-2xl border border-white/12 bg-[#201A15]/94 px-3.5 py-3 text-[12.5px]">
           {pipelineItems.map((item, idx) => {
             const active = idx === step && !item.done;
             return (
               <li
                 key={item.text}
                 className={`flex items-center gap-2 transition-opacity duration-200 ${
-                  item.done ? 'text-[#EFE4D4] opacity-100' : active ? 'text-[#FCE8BA] opacity-95' : 'text-[#9F917F] opacity-55'
+                  item.done ? 'text-[#F5EBDC] opacity-100' : active ? 'text-[#FCE8BA] opacity-100' : 'text-[#C8B9A6] opacity-75'
                 }`}
               >
                 <span
@@ -259,7 +281,7 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
                       ? 'bg-[#175B43] text-[#A4F2D0]'
                       : active
                         ? 'border border-[#E6BC72] bg-[#E6BC72]/15 text-[#E6BC72]'
-                        : 'border border-white/18 bg-transparent'
+                        : 'border border-white/25 bg-transparent'
                   }`}
                 >
                   {item.done ? (
@@ -274,7 +296,7 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
           })}
         </ul>
 
-        {/* 5-Frame Filmstrip Light-Up */}
+        {/* 5-Frame Filmstrip Light-Up (high-contrast legible thumbnails & labels!) */}
         <div className="grid grid-cols-5 gap-1.5" aria-label="即将展开的画幕">
           {PREVIEW_FRAMES.map((frame, i) => {
             const lit = isDone || step >= Math.min(3, Math.floor(i / 2) + 1);
@@ -283,12 +305,12 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
                 key={frame.label}
                 className={`relative aspect-[9/12] overflow-hidden rounded-lg border transition-[transform,opacity] duration-300 ${
                   lit
-                    ? 'translate-y-0 border-[#E6BC72]/48 opacity-100'
-                    : 'translate-y-1 border-white/10 opacity-30'
+                    ? 'translate-y-0 border-[#E6BC72]/58 opacity-100'
+                    : 'translate-y-0.5 border-white/20 opacity-75'
                 }`}
               >
-                <img src={frame.src} alt={frame.label} className="h-full w-full object-cover" />
-                <span className="absolute right-0 bottom-0 left-0 bg-[#14100D]/82 py-0.5 text-center text-[9.5px] text-[#F5E7CE]">
+                <img src={frame.src} alt={frame.label} className="h-full w-full object-cover brightness-105" />
+                <span className="absolute right-0 bottom-0 left-0 bg-[#100C09]/88 py-0.5 text-center text-[10px] font-medium text-[#FFF7EA]">
                   {frame.label}
                 </span>
               </div>
@@ -298,17 +320,17 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
 
         {/* Live AI Director Opening Hook Preview */}
         <div
-          className={`rounded-2xl border border-[#E6BC72]/30 bg-[#231C16]/92 px-3.5 py-3 transition-opacity duration-300 ${
-            step >= 2 ? 'opacity-100' : 'opacity-45'
+          className={`rounded-2xl border border-[#E6BC72]/34 bg-[#251E18]/96 px-3.5 py-3 transition-opacity duration-300 ${
+            step >= 1 ? 'opacity-100' : 'opacity-80'
           }`}
         >
-          <div className="flex items-center justify-between text-[10.5px] text-[#E6BC72]">
+          <div className="flex items-center justify-between text-[11px] text-[#FCE8BA]">
             <span className="font-semibold">
               {directorBrief.source === 'cloud' ? '云端 AI 导演初读洞察' : '微光 AI 导演初读洞察'}
             </span>
-            <span className="font-mono-num text-[#C8B9A6]">{directorBrief.filmTitle}</span>
+            <span className="font-mono-num text-[#DDD0BE]">{directorBrief.filmTitle}</span>
           </div>
-          <p className="mt-1 text-[12.5px] leading-[1.6] text-[#F5EBDC]">
+          <p className="mt-1.5 text-[13px] leading-[1.62] text-[#FFF8EC]">
             “{directorBrief.openingHook}”
           </p>
         </div>

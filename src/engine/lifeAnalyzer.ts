@@ -1092,16 +1092,41 @@ function analyzePracticalInsights(
     prev.count += 1;
     bucketMap.set(bucket, prev);
   }
+  const roundedTotalSpend = Math.round(totalSpend);
   const safeTotal = Math.max(1, totalSpend);
-  const categoryBreakdown: CategorySpendItem[] = Array.from(bucketMap.entries())
-    .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 5)
-    .map(([name, v]) => ({
-      name,
-      total: Math.round(v.total),
-      count: v.count,
-      pct: Math.max(1, Math.round((v.total / safeTotal) * 100)),
-    }));
+  const sortedBuckets = Array.from(bucketMap.entries()).sort((a, b) => b[1].total - a[1].total);
+  const topFive = sortedBuckets.slice(0, 5);
+  const overflowBuckets = sortedBuckets.slice(5);
+  if (overflowBuckets.length > 0) {
+    const otherTotal = overflowBuckets.reduce((s, [, v]) => s + v.total, 0);
+    const otherCount = overflowBuckets.reduce((s, [, v]) => s + v.count, 0);
+    if (otherTotal > 0) {
+      topFive.push(['其他支出', { total: otherTotal, count: otherCount }]);
+    }
+  }
+
+  // Exact financial reconciliation: guarantee sum(total) === roundedTotalSpend and sum(pct) === 100
+  const categoryBreakdown: CategorySpendItem[] = topFive.map(([name, v]) => ({
+    name,
+    total: Math.round(v.total),
+    count: v.count,
+    pct: Math.max(1, Math.round((v.total / safeTotal) * 100)),
+  }));
+  if (categoryBreakdown.length > 0 && roundedTotalSpend > 0) {
+    const sumTotals = categoryBreakdown.reduce((s, c) => s + c.total, 0);
+    const totalDiff = roundedTotalSpend - sumTotals;
+    if (totalDiff !== 0) {
+      const targetIdx = categoryBreakdown.findIndex((c) => c.name === '其他支出');
+      const adjustIdx = targetIdx >= 0 ? targetIdx : 0;
+      categoryBreakdown[adjustIdx].total = Math.max(0, categoryBreakdown[adjustIdx].total + totalDiff);
+    }
+    const sumPcts = categoryBreakdown.reduce((s, c) => s + c.pct, 0);
+    const pctDiff = 100 - sumPcts;
+    if (pctDiff !== 0) {
+      // Adjust the largest bucket cleanly so percentages strictly reconcile to 100%
+      categoryBreakdown[0].pct = Math.max(1, categoryBreakdown[0].pct + pctDiff);
+    }
+  }
 
   // 5. Exact zero-spend quiet days & dates per calendar month (0..11) for interactive heatmap
   const quietDaysByMonth = Array.from({ length: 12 }, () => 0);

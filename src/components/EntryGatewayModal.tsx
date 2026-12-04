@@ -11,6 +11,7 @@ interface EntryGatewayModalProps {
   activePersona: SamplePersonaId;
   onSelectPersona: (persona: SamplePersonaId) => void;
   onChooseOwnImport: () => void;
+  onOpenPayloadPreview?: () => void;
   onDismiss: () => void;
 }
 
@@ -26,6 +27,7 @@ export const EntryGatewayModal: React.FC<EntryGatewayModalProps> = ({
   activePersona,
   onSelectPersona,
   onChooseOwnImport,
+  onOpenPayloadPreview,
   onDismiss,
 }) => {
   useEffect(() => {
@@ -110,16 +112,16 @@ export const EntryGatewayModal: React.FC<EntryGatewayModalProps> = ({
                 <h2 className="mt-3 text-[16px] font-semibold text-[#FFF9EE]">
                   导入我的微信 / 支付宝账单
                 </h2>
-                <p className="mt-1.5 text-[12.5px] leading-[1.6] text-[#DDD0BE]">
-                  支持同时拖入微信 .xlsx 与支付宝 .csv 自动合并去重；本地正则屏蔽银行卡、手机号与单号后，由 AI 写专属年度导演手记与省钱诊断。
+                <p className="mt-1.5 text-[12.5px] leading-[1.6] text-[#EDE1CF]">
+                  支持微信 .xlsx + 支付宝 .csv 双源合并，也可直接粘贴账单文字零门槛体检；正则挡敏感号后由 AI 写专属手记。
                 </p>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-                <span className="text-[11px] text-[#C8B9A6]">支持双账单合并 · 0 落库</span>
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E6BC72] px-3 py-1 text-[11.5px] font-semibold text-[#1A1106] transition-transform duration-150 group-hover:translate-x-0.5">
+              <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/12 pt-3">
+                <span className="truncate text-[11px] text-[#DDD0BE]">双账单 · 粘贴即析 · 0落库</span>
+                <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full bg-[#E6BC72] px-3 py-1 text-[11.5px] font-semibold text-[#1A1106] transition-transform duration-150 group-hover:translate-x-0.5">
                   <span>去导入</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                 </span>
               </div>
             </button>
@@ -161,24 +163,24 @@ export const EntryGatewayModal: React.FC<EntryGatewayModalProps> = ({
                       </span>
                     </div>
 
-                    <p className="mt-2.5 text-[12.5px] leading-[1.6] text-[#DDD0BE]">
+                    <p className="mt-2.5 text-[13px] leading-[1.6] text-[#EFE4D4]">
                       {p.storyHook}
                     </p>
                   </div>
 
                   <div className="mt-3 space-y-2.5">
-                    <div className="flex flex-wrap gap-1">
-                      <span className="font-mono-num rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#C8B9A6]">
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="font-mono-num rounded-md bg-white/[0.08] px-2 py-0.5 text-[11px] text-[#E4D8C6]">
                         微信 {stats.wechatCount} + 支付宝 {stats.alipayCount} 笔
                       </span>
-                      <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#D8CBB8]">
+                      <span className="rounded-md bg-white/[0.08] px-2 py-0.5 text-[11px] text-[#EDE1CF]">
                         {p.highlights[1]}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-white/8 pt-2.5 text-[11.5px]">
-                      <span className="text-[#AFA08D]">{p.highlights[2]}</span>
-                      <span className="inline-flex items-center gap-0.5 font-semibold text-[#E6BC72] transition-transform duration-150 group-hover:translate-x-0.5">
+                    <div className="flex items-center justify-between border-t border-white/10 pt-2.5 text-[12px]">
+                      <span className="text-[#D2C4B2]">{p.highlights[2]}</span>
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-[#FCE8BA] transition-transform duration-150 group-hover:translate-x-0.5">
                         <span>显影试映</span>
                         <ChevronRight className="h-3.5 w-3.5" />
                       </span>
@@ -190,10 +192,22 @@ export const EntryGatewayModal: React.FC<EntryGatewayModalProps> = ({
           </div>
         </div>
 
-        {/* Footer subtle hint */}
-        <div className="flex items-center justify-between border-t border-white/10 bg-[#130F0C] px-5 py-2.5 text-[11px] text-[#AFA08D] sm:px-7">
-          <span>免注册开箱即用 · 随时可在封面换一本样本或导入真实账单</span>
-          <span className="hidden font-mono-num text-[#C8B9A6] sm:inline">5 套厚重样本 · 双源合并演示</span>
+        {/* Footer subtle hint + Verifiable AI Privacy Preview */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/12 bg-[#130F0C] px-5 py-3 text-[12px] text-[#E5D9C8] sm:px-7">
+          <span>免注册开箱即用 · 支持年度放映与阿宝日常周度护航</span>
+          <div className="flex items-center gap-3.5">
+            {onOpenPayloadPreview && (
+              <button
+                type="button"
+                onClick={onOpenPayloadPreview}
+                className="pressable inline-flex items-center gap-1 font-semibold text-[#9AF0C8] hover:underline"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>亲眼查看发给 AI 的内容</span>
+              </button>
+            )}
+            <span className="hidden font-mono-num text-[#E5D9C8] sm:inline">5 套厚重样本 · 双源合并</span>
+          </div>
         </div>
       </div>
     </div>

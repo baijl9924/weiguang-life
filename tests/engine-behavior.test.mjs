@@ -18,6 +18,9 @@ await esbuild.build({
       export { parseBillRows, mergeBillSources } from './src/engine/csvParser.ts';
       export { parseNaturalQuickInput } from './src/engine/aiCompanion.ts';
       export { scrubSensitivePii, buildLedgerSummaryForAi, runLifeAgentQuery } from './src/engine/lifeAgent.ts';
+      export { buildUnsubscribeGuide, buildDuplicateDisputeScript } from './src/engine/actionGuides.ts';
+      export { parsePastedBillText, SAMPLE_PASTE_BILL_TEXT } from './src/engine/textBillParser.ts';
+      export { ABAO_AGENT_SKILL_MANIFEST } from './src/engine/abaoSkillManifest.ts';
       export { analyzeLifeLedger } from './src/engine/lifeAnalyzer.ts';
       export { curateMemoriesLocally } from './src/engine/memoryCurator.ts';
       export { buildLocalDirectorBrief, parseAiDirectorBrief, buildSceneDeepDivePrompt } from './src/engine/aiDirector.ts';
@@ -276,4 +279,175 @@ test('thickened 5 sample personas carry dual-source WeChat+Alipay data and aiDir
     assert.equal(good.sceneNotes.favorite, '常去那家老店已经成了你的每日锚点。');
     assert.ok(engine.buildSceneDeepDivePrompt(2, analysis).length >= 12);
   }
+});
+
+test('lifeAnalyzer.categoryBreakdown strictly reconciles sum(total) === totalSpend and sum(pct) === 100 across all 5 personas', () => {
+  for (const persona of engine.SAMPLE_PERSONAS) {
+    const records = engine.getSampleLedgerByPersona(persona.id);
+    const analysis = engine.analyzeLifeLedger(records, [], {}, { sourceLabel: persona.label, isSample: true });
+    const cats = analysis.practical.categoryBreakdown;
+    const sumTotal = cats.reduce((s, c) => s + c.total, 0);
+    const sumPct = cats.reduce((s, c) => s + c.pct, 0);
+    assert.equal(sumTotal, analysis.practical.totalSpend, `${persona.id} category total mismatch`);
+    assert.equal(sumPct, 100, `${persona.id} category pct sum must equal 100`);
+  }
+});
+
+test('actionGuides produces exact WeChat/Alipay unsubscribe paths and copyable duplicate dispute scripts', () => {
+  const records = engine.getSampleLedgerByPersona('worker');
+  const analysis = engine.analyzeLifeLedger(records, [], {}, { sourceLabel: '独居打工人', isSample: true });
+  assert.ok(analysis.subscriptions.length >= 2);
+  for (const sub of analysis.subscriptions) {
+    const guide = engine.buildUnsubscribeGuide(sub);
+    assert.ok(guide.steps.length === 3);
+    assert.ok(guide.copyText.includes(sub.name));
+    if (sub.source === 'wechat') {
+      assert.equal(guide.platformLabel, '微信支付');
+      assert.ok(guide.shortPath.includes('自动续费'));
+    } else if (sub.source === 'alipay') {
+      assert.equal(guide.platformLabel, '支付宝');
+      assert.ok(guide.shortPath.includes('免密支付'));
+    }
+  }
+  const dup = analysis.practical.duplicateCharges[0];
+  assert.ok(dup, 'worker persona should include a same-day duplicate charge alert');
+  const script = engine.buildDuplicateDisputeScript(dup);
+  assert.ok(script.includes(dup.merchant));
+  assert.ok(script.includes(dup.date));
+  assert.ok(script.includes(dup.amount.toFixed(2)));
+  assert.ok(script.includes('重复扣款'));
+});
+
+test('lifeAgent.runLifeAgentQuery executes one-sentence weekly budget writeback, respects negation, and calculates honest gap for stretch target', async () => {
+  const records = engine.getSampleLedgerByPersona('worker');
+  const analysis = engine.analyzeLifeLedger(records, [], {}, { sourceLabel: '独居打工人', isSample: true });
+  let updatedCap = null;
+  const mutations = {
+    onJumpScene: () => {},
+    onBatchMarkSubs: () => {},
+    onSaveQuietNote: () => {},
+    onSetPosterFinish: () => {},
+    onSelectFilmTitle: () => {},
+    onRevealFinale: () => {},
+    onQuickAddSentence: () => {},
+    onSetWeeklyBudgetCap: (cap) => { updatedCap = cap; },
+  };
+
+  // 1. Negation MUST block writeback
+  const rNeg = await engine.runLifeAgentQuery(
+    '先别把每周预算设为 190',
+    records,
+    analysis,
+    {},
+    'local-only',
+    mutations
+  );
+  assert.equal(updatedCap, null);
+  assert.ok(rNeg.answer.includes('跳过被否定'));
+
+  // 2. Affirmative one-sentence writeback MUST execute immediately
+  const rWrite = await engine.runLifeAgentQuery(
+    '把每周预算设为 190',
+    records,
+    analysis,
+    {},
+    'local-only',
+    mutations
+  );
+  assert.equal(updatedCap, 190);
+  assert.ok(rWrite.executedMutations?.some((m) => m.includes('190')));
+
+  // 3. Stretch savings goal (¥500 > ¥241 painless monthly) MUST report exact gap and adjusted weekly cap honestly
+  const rStretch = await engine.runLifeAgentQuery(
+    '下个月想轻轻松松省出500块，每周自由预算留多少合适？',
+    records,
+    analysis,
+    {},
+    'local-only',
+    mutations
+  );
+  assert.ok(rStretch.answer.includes('差 ¥'), 'Must disclose exact gap instead of over-promising');
+  assert.ok(rStretch.actionCards?.budget && rStretch.actionCards.budget.suggestedWeeklyCap < analysis.practical.budgetPlan.suggestedWeeklyCap);
+});
+
+test('textBillParser.parsePastedBillText parses pasted Alipay/WeChat text & SMS while skipping refunds/income', () => {
+  const sampleRes = engine.parsePastedBillText(engine.SAMPLE_PASTE_BILL_TEXT);
+  assert.equal(sampleRes.records.length, 6);
+  assert.equal(sampleRes.records.filter((r) => r.source === 'wechat').length, 3);
+  assert.equal(sampleRes.records.filter((r) => r.source === 'alipay').length, 3);
+
+  const mixedText = [
+    '2026-08-19 12:14 街角炭烤拌饭屋 -36.00 微信',
+    '2026-08-19 12:20 街角炭烤拌饭屋 +36.00 退款成功',
+    '11-02 09:15 瑞幸咖啡 19.9元 支付宝',
+  ].join('\n');
+  const mixed = engine.parsePastedBillText(mixedText);
+  assert.equal(mixed.records.length, 2);
+  assert.equal(mixed.ignoredLines, 1);
+  assert.equal(mixed.records[1].amount, 19.9);
+  assert.equal(mixed.records[1].source, 'alipay');
+});
+
+test('lifeAgent executes cross-module commands (single-sub unsubscribe deeplink, direct .ics export, monthly filtered CSV) & obeys negation', async () => {
+  const records = engine.getSampleLedgerByPersona('worker');
+  const analysis = engine.analyzeLifeLedger(records, [], {}, { sourceLabel: '独居打工人', isSample: true });
+  let markedIds = [];
+  let icsCalled = false;
+  let csvRecords = null;
+  const mutations = {
+    onJumpScene: () => {},
+    onBatchMarkSubs: (ids) => { markedIds = ids; },
+    onSaveQuietNote: () => {},
+    onSetPosterFinish: () => {},
+    onSelectFilmTitle: () => {},
+    onRevealFinale: () => {},
+    onQuickAddSentence: () => {},
+    onDownloadSubsIcs: () => { icsCalled = true; },
+    onDownloadCleanCsv: (recs) => { csvRecords = recs ?? records; },
+  };
+
+  // Negation must block unsubscribe and ICS export
+  await engine.runLifeAgentQuery('先别退订轻影视频，也不要导出提醒日历', records, analysis, {}, 'local-only', mutations);
+  assert.equal(markedIds.length, 0);
+  assert.equal(icsCalled, false);
+
+  // Direct single-subscription unsubscribe command
+  const rUnsub = await engine.runLifeAgentQuery('帮我退订轻影视频', records, analysis, {}, 'local-only', mutations);
+  assert.equal(markedIds.length, 1);
+  assert.ok(markedIds[0].includes('轻影'));
+  assert.ok(rUnsub.actionCards?.subscriptions && rUnsub.actionCards.subscriptions.items.length === 1);
+
+  // Direct .ics calendar export command
+  await engine.runLifeAgentQuery('把续费提醒加到日历', records, analysis, {}, 'local-only', mutations);
+  assert.equal(icsCalled, true);
+
+  // Month-filtered CSV export command
+  await engine.runLifeAgentQuery('帮我导出 7 月 csv', records, analysis, {}, 'local-only', mutations);
+  assert.ok(Array.isArray(csvRecords) && csvRecords.length > 0);
+  assert.ok(csvRecords.every((r) => r.date.startsWith('2026-07')));
+});
+
+test('duplicate charge detector flags same-30min double charges without false-positiving morning + evening visits', () => {
+  const recs = [
+    { id: 'd1', date: '2026-08-19', time: '12:14', merchant: '街角拌饭', merchantNormalized: '街角拌饭', item: '拌饭', category: '餐饮美食', amount: 36, source: 'wechat' },
+    { id: 'd2', date: '2026-08-19', time: '12:18', merchant: '街角拌饭', merchantNormalized: '街角拌饭', item: '拌饭', category: '餐饮美食', amount: 36, source: 'wechat' },
+    // Same day, same merchant, same amount, but 6 hours apart -> intentional 2nd coffee, NOT duplicate!
+    { id: 'ok1', date: '2026-08-20', time: '08:30', merchant: '楼下冰咖', merchantNormalized: '楼下冰咖', item: '冰美式', category: '餐饮美食', amount: 19, source: 'wechat' },
+    { id: 'ok2', date: '2026-08-20', time: '14:30', merchant: '楼下冰咖', merchantNormalized: '楼下冰咖', item: '冰美式', category: '餐饮美食', amount: 19, source: 'wechat' },
+  ];
+  const analysis = engine.analyzeLifeLedger(recs, [], {}, { sourceLabel: 'test', isSample: false });
+  assert.equal(analysis.practical.duplicateCharges.length, 1);
+  assert.equal(analysis.practical.duplicateCharges[0].merchant, '街角拌饭');
+});
+
+test('worker persona favoritePlace has an unambiguous #1 shop (zero visit-count tie) & abaoSkillManifest declares core contract', () => {
+  const records = engine.getSampleLedgerByPersona('worker');
+  const analysis = engine.analyzeLifeLedger(records, [], {}, { sourceLabel: '独居打工人', isSample: true });
+  assert.equal(analysis.favoritePlace?.name, '楼下手作冰咖铺');
+  assert.ok((analysis.favoritePlace?.visitCount ?? 0) >= 46);
+  const bfanCount = records.filter((r) => r.merchantNormalized === '街角炭烤拌饭屋').length;
+  assert.ok((analysis.favoritePlace?.visitCount ?? 0) > bfanCount, 'Favorite shop must strictly lead #2');
+
+  assert.equal(engine.ABAO_AGENT_SKILL_MANIFEST.privacyContract.serverPersistence, false);
+  assert.ok(engine.ABAO_AGENT_SKILL_MANIFEST.tools.length >= 6);
 });

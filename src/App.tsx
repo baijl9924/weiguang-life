@@ -70,6 +70,8 @@ import { CinemaScenes } from './components/CinemaScenes';
 import { CinemaInterlude } from './components/CinemaInterlude';
 import { AgentCopilotPanel } from './components/AgentCopilotPanel';
 import { EntryGatewayModal } from './components/EntryGatewayModal';
+import { AbaoDailyDesk, type DailyQuickEntry } from './components/AbaoDailyDesk';
+import { AiPayloadPreviewModal } from './components/AiPayloadPreviewModal';
 import { type ParticleTheme } from './components/CinemaParticles';
 const SeasonLedgerSheet = lazy(() => import('./components/SeasonLedgerSheet').then((m) => ({ default: m.SeasonLedgerSheet })));
 const BillExplorerSheet = lazy(() => import('./components/BillExplorerSheet').then((m) => ({ default: m.BillExplorerSheet })));
@@ -91,8 +93,12 @@ interface PersistedUserState {
   glimmers?: GlimmerNote[];
   customQuietNotes?: Record<string, string>;
   markedSubs?: Record<string, boolean>;
+  resolvedSubs?: Record<string, boolean>;
+  resolvedDuplicates?: Record<string, boolean>;
   customFilmTitle?: string | null;
   lastSceneIndex?: number;
+  customWeeklyCap?: number | null;
+  dailyEntries?: DailyQuickEntry[];
 }
 
 const VALID_PERSONAS: SamplePersonaId[] = ['worker', 'saver', 'wanderer', 'creator', 'family'];
@@ -167,6 +173,12 @@ export default function App() {
   const [markedSubs, setMarkedSubs] = useState<Record<string, boolean>>(
     initialSaved.markedSubs || {}
   );
+  const [resolvedSubs, setResolvedSubs] = useState<Record<string, boolean>>(
+    initialSaved.resolvedSubs || {}
+  );
+  const [resolvedDuplicates, setResolvedDuplicates] = useState<Record<string, boolean>>(
+    initialSaved.resolvedDuplicates || {}
+  );
   const [customFilmTitle, setCustomFilmTitle] = useState<string | null>(
     initialSaved.customFilmTitle ?? null
   );
@@ -203,8 +215,18 @@ export default function App() {
   const [aiCareNote, setAiCareNote] = useState<string | undefined>(undefined);
   const [aiLoading, setAiLoading] = useState(false);
 
-  // Overlays, Opening Entry Gateway, Darkroom Developing Ceremony, Cloud AI Director & input lock
+  // Overlays, Opening Entry Gateway, Abao Daily Desk, AI Payload Transparency, Darkroom Developing Ceremony, Cloud AI Director & input lock
   const [gatewayOpen, setGatewayOpen] = useState(true);
+  const [dailyDeskOpen, setDailyDeskOpen] = useState(false);
+  const [payloadPreviewOpen, setPayloadPreviewOpen] = useState(false);
+  const [customWeeklyCap, setCustomWeeklyCap] = useState<number | null>(
+    typeof initialSaved.customWeeklyCap === 'number' && initialSaved.customWeeklyCap >= 80
+      ? initialSaved.customWeeklyCap
+      : null
+  );
+  const [dailyEntries, setDailyEntries] = useState<DailyQuickEntry[]>(
+    Array.isArray(initialSaved.dailyEntries) ? initialSaved.dailyEntries : []
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'glimmer' | 'import' | 'privacy'>('import');
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
@@ -254,6 +276,8 @@ export default function App() {
   const totalScenes = CINEMA_SCENES.length;
   const interactionLocked =
     gatewayOpen ||
+    dailyDeskOpen ||
+    payloadPreviewOpen ||
     drawerOpen ||
     ledgerSheetOpen ||
     billExplorerOpen ||
@@ -322,8 +346,12 @@ export default function App() {
         glimmers,
         customQuietNotes,
         markedSubs,
+        resolvedSubs,
+        resolvedDuplicates,
         customFilmTitle,
         lastSceneIndex: persistedScene,
+        customWeeklyCap,
+        dailyEntries: dailyEntries.slice(0, 30),
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -335,9 +363,13 @@ export default function App() {
     glimmers,
     customQuietNotes,
     markedSubs,
+    resolvedSubs,
+    resolvedDuplicates,
     customFilmTitle,
     sceneIndex,
     resumeSceneIndex,
+    customWeeklyCap,
+    dailyEntries,
   ]);
 
   const showToast = useCallback((msg: string) => {
@@ -1057,6 +1089,7 @@ export default function App() {
   effectiveRecordsRef.current = effectiveRecords;
   const markedSubsRef = useRef(markedSubs);
   markedSubsRef.current = markedSubs;
+  const directorCacheRef = useRef<Map<string, AiDirectorBrief>>(new Map());
   const whisperFingerprint = `${isSample ? samplePersona : 'real'}:${analysis.totalRecords}:${Math.round(analysis.practical.totalSpend)}:${analysis.dateStart}:${analysis.dateEnd}`;
 
   const localDirectorBrief = useMemo(
@@ -1066,6 +1099,15 @@ export default function App() {
   const activeDirectorBrief = cloudDirectorBrief || localDirectorBrief;
 
   useEffect(() => {
+    const cached = directorCacheRef.current.get(whisperFingerprint);
+    if (cached && privacyMode === 'ai-summary') {
+      setCloudDirectorBrief(cached);
+      setAiWhisper(cached.whisper);
+      setAiCareNote(cached.careNote);
+      setDirectorLoading(false);
+      setAiLoading(false);
+      return;
+    }
     setCloudDirectorBrief(null);
     if (privacyMode !== 'ai-summary' || !aiAvailable) {
       setDirectorLoading(false);
@@ -1086,6 +1128,7 @@ export default function App() {
       .then((brief) => {
         if (!cancelled) {
           if (brief.source === 'cloud') {
+            directorCacheRef.current.set(whisperFingerprint, brief);
             setCloudDirectorBrief(brief);
             setAiWhisper(brief.whisper);
             setAiCareNote(brief.careNote);
@@ -1206,10 +1249,11 @@ export default function App() {
         now.getMinutes()
       ).padStart(2, '0')}`;
 
+      const entryId = `quick-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       if (parsed.kind === 'spend') {
         const merchant = parsed.merchant || '随手小记';
         const newRec: BillRecord = {
-          id: `quick-${Date.now()}`,
+          id: entryId,
           date: today,
           time,
           merchant,
@@ -1220,13 +1264,65 @@ export default function App() {
           source: 'manual',
         };
         setManualRecords((prev) => [...prev, newRec]);
-        showToast(`已收进慢账本：${merchant} · ¥${parsed.amount.toFixed(2)}`);
+        setDailyEntries((prev) => [
+          {
+            id: entryId,
+            createdAt: time,
+            date: today,
+            kind: 'spend',
+            label: merchant,
+            amount: parsed.amount,
+            rawText: parsed.text,
+          },
+          ...prev,
+        ]);
+        showToast(`已记账并扣减本周额度：${merchant} · ¥${parsed.amount.toFixed(0)}`);
       } else {
         handleAddGlimmer(parsed.tag, parsed.text, today);
+        setDailyEntries((prev) => [
+          {
+            id: entryId,
+            createdAt: time,
+            date: today,
+            kind: 'glimmer',
+            label: parsed.tag,
+            amount: 0,
+            rawText: parsed.text,
+          },
+          ...prev,
+        ]);
       }
     },
     [handleAddGlimmer, showToast]
   );
+
+  const handleRemoveDailyEntry = useCallback(
+    (id: string) => {
+      setDailyEntries((prev) => prev.filter((e) => e.id !== id));
+      setManualRecords((prev) => prev.filter((r) => r.id !== id));
+      showToast('已撤回这笔随手记，本周预算余额已恢复');
+    },
+    [showToast]
+  );
+
+  const handleChangeWeeklyCap = useCallback(
+    (nextCap: number) => {
+      const clamped = Math.max(80, Math.min(5000, Math.round(nextCap)));
+      setCustomWeeklyCap(clamped);
+      showToast(`已更新本周自由预算上限：¥${clamped}/周`);
+    },
+    [showToast]
+  );
+
+  const handleOpenDailyDesk = useCallback(() => {
+    setAutoPlay(false);
+    setDailyDeskOpen(true);
+  }, []);
+
+  const handleOpenPayloadPreview = useCallback(() => {
+    setAutoPlay(false);
+    setPayloadPreviewOpen(true);
+  }, []);
 
   const handleImportBatch = useCallback(
     (batches: Array<{ source: 'wechat' | 'alipay' | 'manual'; records: BillRecord[] }>) => {
@@ -1314,6 +1410,8 @@ export default function App() {
     setGlimmers([]);
     setCustomQuietNotes({});
     setMarkedSubs({});
+    setResolvedSubs({});
+    setResolvedDuplicates({});
     setCustomFilmTitle(null);
     setAiWhisper(null);
     setAiCareNote(undefined);
@@ -1329,7 +1427,7 @@ export default function App() {
   }, [goToScene, showToast]);
 
   const handleSelectPersona = useCallback(
-    (persona: SamplePersonaId) => {
+    (persona: SamplePersonaId, showDeveloping = false) => {
       setWechatRecords([]);
       setAlipayRecords([]);
       setManualRecords([]);
@@ -1338,21 +1436,29 @@ export default function App() {
       setCustomFilmTitle(null);
       setAiWhisper(null);
       setAiCareNote(undefined);
-      setCloudDirectorBrief(null);
       setCloudCurationReport(null);
       setRestoredMerchants({});
       setActiveSeason('spring');
       const meta = SAMPLE_PERSONAS.find((p) => p.id === persona);
       setGatewayOpen(false);
       goToScene(0);
-      setDevelopingMode('sample');
-      setDevelopingAutoAdvance(true);
-      setDevelopingTargetScene(0);
-      setDevelopingLedgerLabel(meta ? `${meta.label} · ${meta.city}` : persona);
-      setDevelopingOpen(true);
+      if (showDeveloping) {
+        setDevelopingMode('sample');
+        setDevelopingAutoAdvance(true);
+        setDevelopingTargetScene(0);
+        setDevelopingLedgerLabel(meta ? `${meta.label} · ${meta.city}` : persona);
+        setDevelopingOpen(true);
+      }
       showToast(`已切换生活原型：${meta?.label || persona}`);
     },
     [goToScene, showToast]
+  );
+
+  const handleGatewaySelectPersona = useCallback(
+    (persona: SamplePersonaId) => {
+      handleSelectPersona(persona, true);
+    },
+    [handleSelectPersona]
   );
 
   const handleOpenEntryGateway = useCallback(() => {
@@ -1387,6 +1493,36 @@ export default function App() {
   const handleToggleMarkSub = useCallback((subId: string) => {
     setMarkedSubs((prev) => ({ ...prev, [subId]: !prev[subId] }));
   }, []);
+
+  const handleToggleResolvedSub = useCallback(
+    (subId: string, subName?: string) => {
+      setResolvedSubs((prev) => {
+        const nextVal = !prev[subId];
+        showToast(
+          nextVal
+            ? `已回填「${subName || '该续费'}」为已退订，止损进度已更新`
+            : `已将「${subName || '该续费'}」恢复为待处理`
+        );
+        return { ...prev, [subId]: nextVal };
+      });
+    },
+    [showToast]
+  );
+
+  const handleToggleResolvedDup = useCallback(
+    (dupId: string, merchant?: string) => {
+      setResolvedDuplicates((prev) => {
+        const nextVal = !prev[dupId];
+        showToast(
+          nextVal
+            ? `已标记「${merchant || '该笔重复扣款'}」核对/追回完成`
+            : `已恢复「${merchant || '该笔重复扣款'}」为待核对`
+        );
+        return { ...prev, [dupId]: nextVal };
+      });
+    },
+    [showToast]
+  );
 
   const handleBatchMarkSubs = useCallback((subIds: string[]) => {
     setMarkedSubs((prev) => {
@@ -1485,22 +1621,32 @@ export default function App() {
       onBatchMarkSubs: handleBatchMarkSubs,
       onSaveQuietNote: handleSaveQuietNote,
       onQuickAddSentence: handleQuickAddSentence,
+      onSetWeeklyBudgetCap: handleChangeWeeklyCap,
       onSelectFilmTitle: handleSelectFilmTitle,
       onSetPosterFinish: setPosterFinish,
       onRevealFinale: () => setFinaleRevealed(true),
       onJumpScene: goToScene,
       onOpenBillExplorer: handleOpenBillExplorer,
-      onDownloadCleanCsv: () => handleDownloadCleanCsv(),
+      onDownloadCleanCsv: handleDownloadCleanCsv,
+      onDownloadSubsIcs: handleDownloadSubsIcs,
     }),
     [
       handleBatchMarkSubs,
       handleSaveQuietNote,
       handleQuickAddSentence,
+      handleChangeWeeklyCap,
       handleSelectFilmTitle,
       goToScene,
       handleOpenBillExplorer,
       handleDownloadCleanCsv,
+      handleDownloadSubsIcs,
     ]
+  );
+
+  const effectiveWeeklyCap = customWeeklyCap ?? analysis.practical.budgetPlan.suggestedWeeklyCap;
+  const weeklySpentTotal = useMemo(
+    () => dailyEntries.filter((e) => e.kind === 'spend').reduce((s, e) => s + e.amount, 0),
+    [dailyEntries]
   );
 
   const effectiveWhisper = aiWhisper || activeDirectorBrief.whisper || analysis.defaultWhisper;
@@ -1544,6 +1690,8 @@ export default function App() {
         privacyMode={privacyMode}
         aiAvailable={aiAvailable}
         markedSubs={markedSubs}
+        resolvedSubs={resolvedSubs}
+        resolvedDuplicates={resolvedDuplicates}
         posterFinish={posterFinish}
         finaleRevealed={finaleRevealed}
         curationReport={activeCurationReport}
@@ -1552,11 +1700,17 @@ export default function App() {
         resumeSceneIndex={idx === 0 ? resumeSceneIndex : null}
         directorBrief={activeDirectorBrief}
         directorLoading={directorLoading}
+        weeklyBudgetCap={effectiveWeeklyCap}
+        weeklySpentTotal={weeklySpentTotal}
+        onOpenDailyDesk={handleOpenDailyDesk}
+        onOpenPayloadPreview={handleOpenPayloadPreview}
         onOpenEntryGateway={handleOpenEntryGateway}
         onDeepDiveScene={handleDeepDiveScene}
         onOpenCuratorModal={handleOpenCuratorModal}
         onOpenMobileAgent={handleOpenMobileAgent}
         onToggleMarkSub={handleToggleMarkSub}
+        onToggleResolvedSub={handleToggleResolvedSub}
+        onToggleResolvedDup={handleToggleResolvedDup}
         onDownloadSubsIcs={handleDownloadSubsIcs}
         onDownloadMarkdown={handleDownloadMarkdown}
         onDownloadCleanCsv={handleDownloadAllCleanCsv}
@@ -1599,12 +1753,12 @@ export default function App() {
         style={{ background: ambientBg }}
       />
 
-      {/* Golden Dual-Column Stage on Desktop: [9:16 Annual Report] + [Privacy Life Agent Copilot] */}
-      <div className="relative z-10 flex h-full w-full items-center justify-center gap-6 sm:px-6 lg:pr-24">
+      {/* Cohesive Centered Desktop Studio Triptych: [9:16 Report] + [Life Agent Copilot] + [Attached Chapter Rail] */}
+      <div className="relative z-10 flex h-full w-full items-center justify-center gap-5 sm:px-6">
         {/* Classic Big-Tech 9:16 Annual Report Stage Frame */}
         <div
           data-testid="annual-report-stage"
-          className="relative h-dvh w-full overflow-hidden bg-transparent sm:h-[min(856px,93dvh)] sm:w-[min(426px,92vw)] sm:shrink-0 sm:rounded-[32px] sm:border sm:border-white/14 sm:shadow-[0_36px_96px_-18px_rgba(0,0,0,0.78)]"
+          className="relative h-dvh w-full overflow-hidden bg-transparent sm:h-[min(856px,93dvh)] sm:w-[min(452px,92vw)] sm:shrink-0 sm:rounded-[32px] sm:border sm:border-[#E6BC72]/20 sm:shadow-[0_36px_96px_-18px_rgba(0,0,0,0.78)]"
         >
           <CinemaChrome
             sceneIndex={sceneIndex}
@@ -1707,6 +1861,8 @@ export default function App() {
           analysis={analysis}
           records={effectiveRecords}
           markedSubs={markedSubs}
+          resolvedSubs={resolvedSubs}
+          resolvedDuplicates={resolvedDuplicates}
           privacyMode={privacyMode}
           aiAvailable={aiAvailable}
           isSample={isSample}
@@ -1715,6 +1871,10 @@ export default function App() {
           mobileOpen={agentMobileOpen}
           directorBrief={activeDirectorBrief}
           directorLoading={directorLoading}
+          weeklyBudgetCap={effectiveWeeklyCap}
+          weeklySpentTotal={weeklySpentTotal}
+          onOpenDailyDesk={handleOpenDailyDesk}
+          onOpenPayloadPreview={handleOpenPayloadPreview}
           ledgerResetKey={whisperFingerprint}
           pendingPrompt={pendingAgentPrompt}
           onConsumePendingPrompt={handleConsumePendingPrompt}
@@ -1723,6 +1883,8 @@ export default function App() {
           onCloseMobile={handleCloseMobileAgent}
           onSelectPersona={handleSelectPersona}
           onToggleMarkSub={handleToggleMarkSub}
+          onToggleResolvedSub={handleToggleResolvedSub}
+          onToggleResolvedDup={handleToggleResolvedDup}
           onDownloadSubsIcs={handleDownloadSubsIcs}
           onDownloadMarkdown={handleDownloadMarkdown}
           onDownloadCleanCsv={handleDownloadAllCleanCsv}
@@ -1731,53 +1893,79 @@ export default function App() {
           onNotify={showToast}
           onEditingChange={setIsEditingText}
         />
-      </div>
 
-      {/* Whisper-Quiet External Desktop Chapter Rail (8 Acts) */}
-      <aside
-        aria-label="桌面端章节快速导航"
-        className="fixed top-1/2 right-7 z-20 hidden -translate-y-1/2 flex-col items-end gap-2.5 lg:flex"
-      >
-        {CINEMA_SCENES.map((sc, idx) => {
-          const active = idx === sceneIndex;
-          return (
-            <button
-              key={sc.id}
-              type="button"
-              onClick={() => goToScene(idx)}
-              className="group flex items-center gap-2.5 py-0.5 text-right"
-              aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
-            >
-              <span
-                className={`text-[11.5px] tracking-[0.08em] transition-opacity ${
-                  active
-                    ? 'font-medium text-[#E6BC72] opacity-100'
-                    : 'text-[#D8CBB8] opacity-75 group-hover:opacity-100'
-                }`}
+        {/* Attached High-Contrast Desktop Chapter Rail (zero orphaned 200px gap!) */}
+        <aside
+          aria-label="桌面端章节快速导航"
+          className="hidden shrink-0 flex-col items-end gap-2 rounded-2xl border border-[#E6BC72]/18 bg-[#181411]/86 px-3 py-3.5 shadow-xl backdrop-blur-md lg:flex"
+        >
+          {CINEMA_SCENES.map((sc, idx) => {
+            const active = idx === sceneIndex;
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => goToScene(idx)}
+                className="group flex items-center gap-2 py-0.5 text-right"
+                aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
               >
-                {sc.shortLabel}
-              </span>
-              <span
-                className={`block rounded-full transition-transform duration-200 ${
-                  active
-                    ? 'h-2.5 w-2.5 scale-110 bg-[#E6BC72]'
-                    : 'h-1.5 w-1.5 bg-[#D8CBB8]/55 group-hover:scale-125 group-hover:bg-white/90'
-                }`}
-              />
-            </button>
-          );
-        })}
-        <p className="mt-3 text-[10.5px] tracking-[0.06em] text-[#C8B9A6]">
-          滚轮 / ↑↓ 翻页 · 空格连播
-        </p>
-      </aside>
+                <span
+                  className={`text-[12px] tracking-[0.06em] transition-opacity ${
+                    active
+                      ? 'font-semibold text-[#FCE8BA] opacity-100'
+                      : 'text-[#EFE4D4] opacity-85 group-hover:opacity-100'
+                  }`}
+                >
+                  {sc.shortLabel}
+                </span>
+                <span
+                  className={`block rounded-full transition-transform duration-200 ${
+                    active
+                      ? 'h-2.5 w-2.5 scale-110 bg-[#E6BC72]'
+                      : 'h-1.5 w-1.5 bg-[#EFE4D4]/65 group-hover:scale-125 group-hover:bg-white'
+                  }`}
+                />
+              </button>
+            );
+          })}
+          <p className="mt-2 border-t border-white/12 pt-2 text-[10.5px] tracking-[0.03em] text-[#DDD0BE]">
+            ↑↓翻页 · 空格
+          </p>
+        </aside>
+      </div>
 
       <EntryGatewayModal
         open={gatewayOpen}
         activePersona={samplePersona}
-        onSelectPersona={handleSelectPersona}
+        onSelectPersona={handleGatewaySelectPersona}
         onChooseOwnImport={handleGatewayChooseOwnImport}
+        onOpenPayloadPreview={handleOpenPayloadPreview}
         onDismiss={() => setGatewayOpen(false)}
+      />
+
+      <AbaoDailyDesk
+        open={dailyDeskOpen}
+        analysis={analysis}
+        weeklyBudgetCap={effectiveWeeklyCap}
+        dailyEntries={dailyEntries}
+        markedSubs={markedSubs}
+        onClose={() => setDailyDeskOpen(false)}
+        onChangeWeeklyCap={handleChangeWeeklyCap}
+        onAddQuickSentence={handleQuickAddSentence}
+        onRemoveEntry={handleRemoveDailyEntry}
+        onToggleMarkSub={handleToggleMarkSub}
+        onDownloadSubsIcs={handleDownloadSubsIcs}
+        onOpenPayloadPreview={handleOpenPayloadPreview}
+      />
+
+      <AiPayloadPreviewModal
+        open={payloadPreviewOpen}
+        analysis={analysis}
+        records={effectiveRecords}
+        markedSubs={markedSubs}
+        privacyMode={privacyMode}
+        onChangePrivacyMode={handleChangePrivacyMode}
+        onClose={() => setPayloadPreviewOpen(false)}
       />
 
       {ledgerSheetOpen && (
@@ -1839,6 +2027,7 @@ export default function App() {
         onResetSample={handleResetSample}
         onClearLocalData={handleClearLocalData}
         onChangePrivacyMode={handleChangePrivacyMode}
+        onOpenPayloadPreview={handleOpenPayloadPreview}
       />
           </Suspense>
         )}
@@ -1861,7 +2050,7 @@ export default function App() {
         role="status"
         aria-live="polite"
         data-open={toastOpen}
-        className="toast-pill fixed bottom-[76px] left-1/2 z-50 w-max max-w-[90vw] rounded-full border border-[var(--gold-hairline-strong)] bg-[#1D1712]/96 px-3.5 py-1.5 text-center text-[11px] leading-snug font-medium text-[#F5DEB0] shadow-xl sm:top-5 sm:bottom-auto sm:text-[11.5px]"
+        className="toast-pill fixed bottom-[76px] left-1/2 z-50 w-max max-w-[90vw] rounded-full border border-[var(--gold-hairline-strong)] bg-[#1D1712]/96 px-3.5 py-1.5 text-center text-[11px] leading-snug font-medium text-[#F5DEB0] shadow-xl sm:bottom-4 sm:top-auto sm:text-[11.5px]"
       >
         {toastMsg}
       </div>

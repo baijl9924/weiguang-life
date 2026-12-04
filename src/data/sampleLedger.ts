@@ -268,7 +268,7 @@ function buildRealisticSampleLedger(): BillRecord[] {
       ];
       const [lShop, lItem, lAmt] = lunchSpots[routineIdx % lunchSpots.length];
       curated.push(rec(`sr-l-${routineIdx}`, dateStr, '12:18', lShop, lItem, '餐饮美食', lAmt));
-      if (routineIdx % 4 === 1) {
+      if (routineIdx % 4 === 1 || routineIdx === 12 || routineIdx === 48 || routineIdx === 96) {
         curated.push(
           rec(
             `sr-c-${routineIdx}`,
@@ -334,7 +334,7 @@ export const SAMPLE_PERSONAS: SamplePersonaMeta[] = [
     city: '成都',
     roleTag: '27岁 · 互联网运营',
     tagline: '成都常驻 · 周三深夜热汤 · 跨 3 城透气',
-    storyHook: '平时靠楼下冰咖和清晨热豆浆撑起工作日，一到周三加班就靠便利店夜宵兜底，还悄悄漏了 3 个续费与 1 笔重复扣款。',
+    storyHook: '工作日 47 次楼下冰咖 + 周三深夜热汤，藏着体检寄家、3 项续费与 1 笔重复扣款。',
     highlights: ['微信+支付宝双源', '3 项隐形续费 + 1 笔扣重', '跨 3 城 · 30 天留白'],
     accentHex: '#B72621',
     featuredQuestions: [
@@ -349,7 +349,7 @@ export const SAMPLE_PERSONAS: SamplePersonaMeta[] = [
     city: '杭州',
     roleTag: '23岁 · 毕业第一年',
     tagline: '杭州安居 · 60+ 天零消费留白 · 极简清爽',
-    storyHook: '租房第一年把每笔饭钱算得清清楚楚，靠老张片儿川与员工食堂攒下底气，却也会在发薪日给爸妈寄礼、去西湖划船。',
+    storyHook: '毕业第一年把每餐算清，60+ 天零消费攒下底气，发薪日不忘给爸妈寄礼。',
     highlights: ['微信+支付宝双源', '60+ 天极简零消费', '2 项月扣 + 1 笔误扣'],
     accentHex: '#175B43',
     featuredQuestions: [
@@ -364,7 +364,7 @@ export const SAMPLE_PERSONAS: SamplePersonaMeta[] = [
     city: '上海',
     roleTag: '30岁 · 广告策划',
     tagline: '上海出发 · 逛吃 5 城 · 梧桐咖啡控',
-    storyHook: '工作日一杯梧桐巷手冲续命，一逢假期就飞大理、厦门、西安、青岛、重庆；花得痛快，但咖啡与酒馆悄悄推高了弹性开销。',
+    storyHook: '全年飞 5 城逛吃，梧桐手冲与夜酒推高弹性开销，附 1 笔咖啡重复扣款。',
     highlights: ['微信+支付宝双源', '全年飞 5 城逛吃', '3 项会员 + 咖啡重扣'],
     accentHex: '#2563EB',
     featuredQuestions: [
@@ -379,7 +379,7 @@ export const SAMPLE_PERSONAS: SamplePersonaMeta[] = [
     city: '北京',
     roleTag: '28岁 · 独立设计师',
     tagline: '北京亮灯 · 凌晨 01:18 拉面 · 4 项工具订阅',
-    storyHook: '在胡同黑胶咖啡厅推门 32 次，也在阿那亚和景德镇闭关找灵感；4 个 AI/素材订阅连扣一整年，凌晨赶稿靠热汤面续命。',
+    storyHook: '4 项高额 AI/素材订阅连扣全年，凌晨 01:18 赶稿热面，两城闭关找灵感。',
     highlights: ['微信+支付宝双源', '4 项高额创作订阅', '凌晨 01:18 亮灯切片'],
     accentHex: '#8B5CF6',
     featuredQuestions: [
@@ -394,7 +394,7 @@ export const SAMPLE_PERSONAS: SamplePersonaMeta[] = [
     city: '苏州',
     roleTag: '31岁 · 新手三口',
     tagline: '苏州烟火 · 吐司满屋 38 次 · 亲子慢游',
-    storyHook: '清晨 38 次推开巷口吐司房，周末推婴儿车去西湖与东钱湖吹风；柴米油盐和母婴囤货里藏着 2 笔重复扣款与 3 项家庭月卡。',
+    storyHook: '38 次清晨吐司、周末亲子双城，柴米母婴囤货里藏着 2 笔重扣与 3 项家庭卡。',
     highlights: ['微信+支付宝双源', '2 笔盒马/母婴重扣', '38 次早餐 + 亲子双城'],
     accentHex: '#C2592A',
     featuredQuestions: [

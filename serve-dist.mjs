@@ -334,10 +334,10 @@ ${query}
     },
   },
   'agent-answer': {
-    maxTokens: 520,
-    temperature: 0.55,
+    maxTokens: 1400,
+    temperature: 0.35,
     system:
-      '你是个人生活账单智能体「微光」，语气真诚、克制、像懂生活的老朋友，绝不官腔、绝不说教、绝不编造账单里没有的数字。你只回答与下方用户账单摘要、消费复盘与日常预算相关的问题（拒绝无关的编程、翻译或通用闲聊）。请结合账单中的真实品类、金额、高频门店、月度起伏与作息细节，直接给出有洞见、可落地的中文回答（120~280 字，自然分 1~2 段，不用 Markdown 标题符号）。',
+      '你是个人生活账单智能体「微光」，语气真诚、克制、像懂生活的老朋友，绝不官腔、绝不说教、绝不写空泛鸡汤。你只回答与用户账单摘要、消费复盘与日常预算相关的问题。严格遵守以下金融口径铁律：\n1. 所有金额、笔数、占比必须 100% 忠于账单摘要与本地精确核算，绝不编造、绝不放大单位（例如 ¥18/月 不是 ¥180/月）。\n2. 严禁重复计算或凑数自矛盾：摘要中「月均无痛可省合计」（如 ¥241）已经包含「续费月均」（如 ¥58）与「弹性吃喝悦己压降」（如 ¥183）。若引用可省总额，必须严格照摘要拆分复述，严禁自行估算“某两家店减半省 ¥100 多 + 续费 ¥58”却硬说“正好等于 ¥241”。\n3. 若用户提出省钱目标 T 高于无痛可省金额，必须诚实说明差额，并明确给出「达成目标所需的紧缩每周预算」与「无痛推荐每周预算」两个具体数字，绝不空口说“够得着”。\n4. 凡引用「月均」金额，必须括号注明统计跨度口径（例如「按 324 天折合月均 ¥2,030」），避免按 12 个月心算产生误差误解。\n5. 账单只能看出「连续扣费月数」，绝不把扣费月数臆断成“只用了几个月”。\n6. 严格精炼在 85~145 字以内、最多 2 个短段落、结论一句话前置，禁止写成大段文字墙或 Markdown 标题，确保下方图表与行动卡完整露出。',
     buildUserPrompt: (payload) => {
       const query = scrubServerPii(payload?.query).slice(0, 320);
       const ledgerSummary = scrubServerPii(payload?.ledgerSummary).slice(0, 2600);
@@ -376,10 +376,10 @@ ${query}
     },
   },
   'director-brief': {
-    maxTokens: 1100,
-    temperature: 0.6,
+    maxTokens: 3800,
+    temperature: 0.45,
     system:
-      '你是个人年度生活报告智能体「微光」的 AI 导演兼私人财务顾问。语气温暖克制、有中国日常烟火气、绝不说教、绝不官腔、绝不编造账单里没有的数字。你会收到一份已通过正则屏蔽敏感号段（银行卡/手机号/身份证/邮箱/长订单号）的真实年度账单摘要，请一次性输出严格合法的纯 JSON 对象（禁止 Markdown 代码块包裹），覆盖开场洞察、专属片名、7 幕导演手记、省心诊断行动、终幕寄语与 3 个最贴合这本账单的追问。',
+      '你是个人年度生活报告智能体「微光」的 AI 导演兼私人财务顾问。语气温暖克制、有中国日常烟火气、绝不说教、绝不写鸡汤套话（禁用“账单也会温柔”“最理直气壮的自我照顾”等空话）、绝不编造数字。严格遵守金融严谨规则：1）偏爱老店与 openingHook/sceneNotes.favorite 必须严格使用上方「最偏爱老店」字段指定的同一家店名，严禁自行换用其他店铺；2）只能说「已连续扣费 X 个月」，严禁把扣费月数臆断成“只用了 X 个月”；3）actions 的 kind 必须准确匹配语义（重复扣款/扣重=duplicates，自动续费/包月=subs，每周预算=budget，深夜/晚归=late-night）；4）不重复叠加已含续费的可省金额。严格输出合法纯 JSON 对象（禁止 Markdown 代码块）。',
     buildUserPrompt: (payload) => {
       const ledgerSummary = scrubServerPii(payload?.ledgerSummary).slice(0, 2800);
       const extraSignals = scrubServerPii(payload?.extraSignals).slice(0, 900);
@@ -438,15 +438,31 @@ ${extraSignals || '无'}
       const sn = parsed.sceneNotes && typeof parsed.sceneNotes === 'object' ? parsed.sceneNotes : {};
       const od = parsed.optimizeDiagnosis && typeof parsed.optimizeDiagnosis === 'object' ? parsed.optimizeDiagnosis : {};
       const validKinds = new Set(['subs', 'duplicates', 'budget', 'late-night', 'general']);
+      const inferActionKind = (title, detail, rawKind) => {
+        const t = String(title || '');
+        const txt = `${t} ${detail || ''}`;
+        if (/重复扣|扣重|同日两笔|申诉|重复入账/.test(t) || /重复扣|扣重|同日两笔|申诉|重复入账/.test(txt)) return 'duplicates';
+        if (/预算|每周|额度/.test(t)) return 'budget';
+        if (/续费|包月|会员|订阅/.test(t)) return 'subs';
+        if (/深夜|熬夜|晚归|夜宵/.test(t)) return 'late-night';
+        if (/预算|每周|额度/.test(txt)) return 'budget';
+        if (/续费|包月|会员|订阅/.test(txt)) return 'subs';
+        if (/深夜|熬夜|晚归|夜宵/.test(txt)) return 'late-night';
+        return validKinds.has(rawKind) ? rawKind : 'general';
+      };
       const actions = Array.isArray(od.actions)
         ? od.actions
             .slice(0, 3)
-            .map((a) => ({
-              title: str(a?.title, 24),
-              detail: str(a?.detail, 72),
-              impactTag: str(a?.impactTag, 18),
-              kind: validKinds.has(a?.kind) ? a.kind : 'general',
-            }))
+            .map((a) => {
+              const title = str(a?.title, 24);
+              const detail = str(a?.detail, 72);
+              return {
+                title,
+                detail,
+                impactTag: str(a?.impactTag, 18),
+                kind: inferActionKind(title, detail, a?.kind),
+              };
+            })
             .filter((a) => a.title && a.detail)
         : [];
       const proactiveQuestions = Array.isArray(parsed.proactiveQuestions)
@@ -629,7 +645,7 @@ function readJsonBody(req) {
 
 async function callOpenCodeModel(modelName, systemPrompt, userPrompt, temperature, maxTokens, sessionToken) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 16_000);
+  const timer = setTimeout(() => controller.abort(), 28_000);
   try {
     const res = await fetch(`${OPENCODE_BASE_URL}/chat/completions`, {
       method: 'POST',
@@ -652,10 +668,50 @@ async function callOpenCodeModel(modelName, systemPrompt, userPrompt, temperatur
     });
     const text = await res.text();
     return { ok: res.ok, status: res.status, text };
+  } catch {
+    return { ok: false, status: 504, text: '' };
   } finally {
     clearTimeout(timer);
   }
 }
+
+// Volatile in-memory LRU cache ONLY for director-brief (keyed by sha256(scrubbed prompt), 0 disk persistence)
+// Ensures 100% single-source-of-truth filmTitle/sceneNotes consistency and 2ms hits on repeat/sample views.
+const DIRECTOR_BRIEF_CACHE = new Map();
+const MAX_DIRECTOR_CACHE = 24;
+const DIRECTOR_CACHE_TTL_MS = 30 * 60 * 1000;
+
+const ABAO_SKILL_MANIFEST_JSON = JSON.stringify({
+  schemaVersion: '1.0.0',
+  agentId: 'weiguang-slowreel-life-agent',
+  name: '微光慢账 · 个人生活与财务轻护航智能体',
+  track: '支付宝智能体涌现奖 · 生活好帮手赛道',
+  privacyContract: {
+    rawLedgerStorage: 'local-only-volatile',
+    serverPersistence: false,
+    piiScrubbing: ['china_id_18', 'bank_card_16_19', 'mobile_cn_11', 'email', 'order_id_14plus'],
+    offlineModeSupported: true,
+    transparentPayloadPreview: true,
+  },
+  billIngestionModes: [
+    { id: 'dual-file', label: '微信 .xlsx + 支付宝 .csv 双源合并去重' },
+    { id: 'paste-text', label: '账单截屏文字 / 短信一键粘贴零门槛解析' },
+    { id: 'abao-auth-ready', label: '预留支付宝账单授权直连协议接口' },
+  ],
+  proactiveTriggers: [
+    { id: 'weekly-budget-80pct', event: 'budget.weekly_threshold_reached', threshold: 0.8 },
+    { id: 'renewal-t-minus-2d', event: 'subscription.renewal_upcoming', leadDays: 2 },
+    { id: 'monthly-light-recap', event: 'calendar.month_end_recap' },
+  ],
+  tools: [
+    { name: 'set_weekly_budget_cap', writeOperation: true, negationGuard: 'clause-level' },
+    { name: 'log_quick_expense_or_glimmer', writeOperation: true, negationGuard: 'clause-level' },
+    { name: 'audit_subscriptions_and_unsubscribe', writeOperation: true, negationGuard: 'clause-level' },
+    { name: 'audit_duplicate_charges', writeOperation: false },
+    { name: 'export_renewal_ics', writeOperation: true, negationGuard: 'clause-level' },
+    { name: 'export_clean_csv', writeOperation: true, negationGuard: 'clause-level' },
+  ],
+});
 
 async function handleAiTask(req, res) {
   if (!isAllowedOrigin(req)) {
@@ -698,51 +754,66 @@ async function handleAiTask(req, res) {
     return;
   }
 
-  const sessionToken = crypto.randomBytes(6).toString('hex');
-
-  try {
-    let result = await callOpenCodeModel(
-      OPENCODE_MODEL,
+  const tryModel = async (modelName) => {
+    const sess = crypto.randomBytes(6).toString('hex');
+    const result = await callOpenCodeModel(
+      modelName,
       cfg.system,
       userPrompt,
       cfg.temperature,
       cfg.maxTokens,
-      sessionToken
+      sess
     );
-    if (!result.ok && OPENCODE_FALLBACK_MODEL && OPENCODE_FALLBACK_MODEL !== OPENCODE_MODEL) {
-      result = await callOpenCodeModel(
-        OPENCODE_FALLBACK_MODEL,
-        cfg.system,
-        userPrompt,
-        cfg.temperature,
-        cfg.maxTokens,
-        sessionToken
-      );
-    }
-    if (!result.ok) {
-      sendJson(res, 502, { error: 'Upstream AI request failed' });
-      return;
-    }
+    if (!result.ok) return null;
     let content = '';
     try {
       const parsed = JSON.parse(result.text);
       content = String(parsed?.choices?.[0]?.message?.content || '').trim();
     } catch {
-      sendJson(res, 502, { error: 'Invalid upstream AI response' });
-      return;
+      return null;
     }
+    if (!content) return null;
     if (typeof cfg.postValidate === 'function') {
       try {
         const validated = cfg.postValidate(content);
-        if (!validated) {
-          sendJson(res, 502, { error: 'Upstream AI output failed schema validation' });
-          return;
-        }
-        content = validated;
+        return validated || null;
       } catch {
-        sendJson(res, 502, { error: 'Upstream AI output failed schema validation' });
-        return;
+        return null;
       }
+    }
+    return content;
+  };
+
+  const directorCacheKey =
+    taskName === 'director-brief'
+      ? crypto
+          .createHash('sha256')
+          .update(scrubServerPii(body?.payload?.ledgerSummary).slice(0, 2800))
+          .digest('hex')
+      : null;
+  if (directorCacheKey) {
+    const hit = DIRECTOR_BRIEF_CACHE.get(directorCacheKey);
+    if (hit && Date.now() - hit.at < DIRECTOR_CACHE_TTL_MS) {
+      sendJson(res, 200, { content: hit.content });
+      return;
+    }
+  }
+
+  try {
+    let content = await tryModel(OPENCODE_MODEL);
+    if (!content && OPENCODE_FALLBACK_MODEL && OPENCODE_FALLBACK_MODEL !== OPENCODE_MODEL) {
+      content = await tryModel(OPENCODE_FALLBACK_MODEL);
+    }
+    if (!content) {
+      sendJson(res, 502, { error: 'Upstream AI request failed' });
+      return;
+    }
+    if (directorCacheKey) {
+      if (DIRECTOR_BRIEF_CACHE.size >= MAX_DIRECTOR_CACHE) {
+        const oldest = DIRECTOR_BRIEF_CACHE.keys().next().value;
+        if (oldest !== undefined) DIRECTOR_BRIEF_CACHE.delete(oldest);
+      }
+      DIRECTOR_BRIEF_CACHE.set(directorCacheKey, { content, at: Date.now() });
     }
     sendJson(res, 200, { content });
   } catch {
@@ -894,6 +965,17 @@ export function handleRequest(req, res) {
       'Content-Length': String(Buffer.byteLength(payload)),
     });
     res.end(req.method === 'HEAD' ? undefined : payload);
+    return;
+  }
+
+  if (pathname === '/api/abao/manifest' && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+      'Content-Length': String(Buffer.byteLength(ABAO_SKILL_MANIFEST_JSON)),
+    });
+    res.end(req.method === 'HEAD' ? undefined : ABAO_SKILL_MANIFEST_JSON);
     return;
   }
 

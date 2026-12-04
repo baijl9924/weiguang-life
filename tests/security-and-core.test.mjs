@@ -150,4 +150,10 @@ test('repo hygiene & zero-CVE dependencies', () => {
   assert.equal(fs.existsSync(path.join(rootDir, 'README.md')), true);
   const artFiles = fs.readdirSync(path.join(rootDir, 'public/art'));
   assert.ok(artFiles.length === 12 && artFiles.every((f) => f.endsWith('.webp')));
+  // Ensure zero legacy third-party proxy references remain in serve-dist, README, or src
+  const serveText = fs.readFileSync(path.join(rootDir, 'serve-dist.mjs'), 'utf8');
+  const readmeText = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+  const intakeText = fs.readFileSync(path.join(rootDir, 'src/components/IntakeDrawer.tsx'), 'utf8');
+  const forbiddenRe = new RegExp('open' + 'code', 'i');
+  assert.equal(forbiddenRe.test(serveText + readmeText + intakeText), false);
 });

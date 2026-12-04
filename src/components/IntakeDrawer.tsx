@@ -686,7 +686,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                       正则脱敏 AI 深度分析（默认推荐）
                     </p>
                     <span className="font-mono-num text-[11px] text-[#FCE6B2]">
-                      {aiAvailable ? `已就绪 · ${aiModel || 'OpenCode Go'}` : '离线回退本地'}
+                      {aiAvailable ? `已就绪 · ${aiModel || '通义千问 · 百炼'}` : '离线回退本地'}
                     </span>
                   </div>
                   <p className="mt-1 text-xs leading-[1.65] text-[var(--ink-secondary)]">

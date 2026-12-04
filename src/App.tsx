@@ -7,6 +7,7 @@ import type {
   GlimmerNote,
   MemoryCurationReport,
   PrivacyMode,
+  RecurringSubscription,
   SamplePersonaId,
   SeasonId,
 } from './types';
@@ -72,6 +73,7 @@ import { AgentCopilotPanel } from './components/AgentCopilotPanel';
 import { EntryGatewayModal } from './components/EntryGatewayModal';
 import { AbaoDailyDesk, type DailyQuickEntry } from './components/AbaoDailyDesk';
 import { AiPayloadPreviewModal } from './components/AiPayloadPreviewModal';
+import { UnsubscribeGuideModal } from './components/UnsubscribeGuideModal';
 import { type ParticleTheme } from './components/CinemaParticles';
 const SeasonLedgerSheet = lazy(() => import('./components/SeasonLedgerSheet').then((m) => ({ default: m.SeasonLedgerSheet })));
 const BillExplorerSheet = lazy(() => import('./components/BillExplorerSheet').then((m) => ({ default: m.BillExplorerSheet })));
@@ -219,6 +221,7 @@ export default function App() {
   const [gatewayOpen, setGatewayOpen] = useState(true);
   const [dailyDeskOpen, setDailyDeskOpen] = useState(false);
   const [payloadPreviewOpen, setPayloadPreviewOpen] = useState(false);
+  const [activeUnsubSub, setActiveUnsubSub] = useState<RecurringSubscription | null>(null);
   const [customWeeklyCap, setCustomWeeklyCap] = useState<number | null>(
     typeof initialSaved.customWeeklyCap === 'number' && initialSaved.customWeeklyCap >= 80
       ? initialSaved.customWeeklyCap
@@ -278,6 +281,7 @@ export default function App() {
     gatewayOpen ||
     dailyDeskOpen ||
     payloadPreviewOpen ||
+    Boolean(activeUnsubSub) ||
     drawerOpen ||
     ledgerSheetOpen ||
     billExplorerOpen ||
@@ -1324,6 +1328,11 @@ export default function App() {
     setPayloadPreviewOpen(true);
   }, []);
 
+  const handleOpenUnsubscribeGuide = useCallback((sub: RecurringSubscription) => {
+    setAutoPlay(false);
+    setActiveUnsubSub(sub);
+  }, []);
+
   const handleImportBatch = useCallback(
     (batches: Array<{ source: 'wechat' | 'alipay' | 'manual'; records: BillRecord[] }>) => {
       let nextWechat = wechatRecords;
@@ -1711,6 +1720,7 @@ export default function App() {
         onToggleMarkSub={handleToggleMarkSub}
         onToggleResolvedSub={handleToggleResolvedSub}
         onToggleResolvedDup={handleToggleResolvedDup}
+        onOpenUnsubscribeGuide={handleOpenUnsubscribeGuide}
         onDownloadSubsIcs={handleDownloadSubsIcs}
         onDownloadMarkdown={handleDownloadMarkdown}
         onDownloadCleanCsv={handleDownloadAllCleanCsv}
@@ -1885,6 +1895,7 @@ export default function App() {
           onToggleMarkSub={handleToggleMarkSub}
           onToggleResolvedSub={handleToggleResolvedSub}
           onToggleResolvedDup={handleToggleResolvedDup}
+          onOpenUnsubscribeGuide={handleOpenUnsubscribeGuide}
           onDownloadSubsIcs={handleDownloadSubsIcs}
           onDownloadMarkdown={handleDownloadMarkdown}
           onDownloadCleanCsv={handleDownloadAllCleanCsv}
@@ -1954,8 +1965,18 @@ export default function App() {
         onAddQuickSentence={handleQuickAddSentence}
         onRemoveEntry={handleRemoveDailyEntry}
         onToggleMarkSub={handleToggleMarkSub}
+        onOpenUnsubscribeGuide={handleOpenUnsubscribeGuide}
         onDownloadSubsIcs={handleDownloadSubsIcs}
         onOpenPayloadPreview={handleOpenPayloadPreview}
+      />
+
+      <UnsubscribeGuideModal
+        subscription={activeUnsubSub}
+        isResolved={Boolean(activeUnsubSub && resolvedSubs[activeUnsubSub.id])}
+        onClose={() => setActiveUnsubSub(null)}
+        onToggleResolved={handleToggleResolvedSub}
+        onDownloadSubsIcs={handleDownloadSubsIcs}
+        onNotify={showToast}
       />
 
       <AiPayloadPreviewModal

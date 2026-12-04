@@ -35,8 +35,10 @@ PORT=4175 node serve-dist.mjs
 | 变量 | 说明 | 默认值 |
 | :--- | :--- | :--- |
 | `PORT` / `PORTS` | 监听端口（支持逗号分隔多端口） | `4175` |
-| `OPENCODE_API_KEY` | 启用的云端模型 Key（不填则自动纯本地降级） | 空 |
-| `OPENCODE_MODEL` | 主推理模型 | `glm-5.3-flash` |
+| `DASHSCOPE_API_KEY` | 阿里云百炼（通义千问）API Key（不填则自动纯本地降级） | 空 |
+| `DASHSCOPE_MODEL` | 对话与深度总结主模型 | `qwen-plus` |
+| `DASHSCOPE_FAST_MODEL` | 结构化 JSON（首屏导演初读 / 工具规划）极速模型 | `qwen-flash` |
+| `DASHSCOPE_FALLBACK_MODEL` | 备用兜底模型 | `qwen-flash` |
 | `TRUST_PROXY` | 位于反向代理后时设为 `1` 以读取 `X-Forwarded-For` | `0` |
 | `ALLOWED_ORIGINS` | 额外允许的同源白名单（逗号分隔） | 空（默认校验 `Host`） |
 

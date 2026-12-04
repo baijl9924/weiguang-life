@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { LifeAnalysis } from '../types';
+import type { LifeAnalysis, RecurringSubscription } from '../types';
 import { parseNaturalQuickInput } from '../engine/aiCompanion';
 import { buildUnsubscribeGuide } from '../engine/actionGuides';
 
@@ -36,6 +36,7 @@ interface AbaoDailyDeskProps {
   onAddQuickSentence: (sentence: string) => void;
   onRemoveEntry: (id: string) => void;
   onToggleMarkSub: (subId: string) => void;
+  onOpenUnsubscribeGuide?: (sub: RecurringSubscription) => void;
   onDownloadSubsIcs: () => void;
   onOpenPayloadPreview: () => void;
 }
@@ -64,6 +65,7 @@ export const AbaoDailyDesk: React.FC<AbaoDailyDeskProps> = ({
   onAddQuickSentence,
   onRemoveEntry,
   onToggleMarkSub,
+  onOpenUnsubscribeGuide,
   onDownloadSubsIcs,
   onOpenPayloadPreview,
 }) => {
@@ -385,13 +387,14 @@ export const AbaoDailyDesk: React.FC<AbaoDailyDeskProps> = ({
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <a
-                          href={guide.deeplinkUrl}
+                        <button
+                          type="button"
+                          onClick={() => onOpenUnsubscribeGuide?.(sub)}
                           title={guide.shortPath}
                           className="pressable inline-flex items-center rounded-full border border-[#E6BC72]/45 bg-[#E6BC72]/12 px-2 py-1 text-[10px] font-semibold text-[#FCE8BA] hover:bg-[#E6BC72] hover:text-[#1A1106]"
                         >
                           {guide.deeplinkLabel}
-                        </a>
+                        </button>
                         <button
                           type="button"
                           onClick={() => onToggleMarkSub(sub.id)}

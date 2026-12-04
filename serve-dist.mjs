@@ -48,13 +48,18 @@ const PORTS = Array.from(
   )
 );
 const LISTEN_PORTS = PORTS.length > 0 ? PORTS : [4175];
-const OPENCODE_API_KEY = getCfg('OPENCODE_API_KEY', '');
-const OPENCODE_BASE_URL = getCfg(
-  'OPENCODE_BASE_URL',
-  'https://opencode.ai/inference/go/openai/v1'
+const DASHSCOPE_API_KEY = getCfg('DASHSCOPE_API_KEY', getCfg('LLM_API_KEY', ''));
+const DASHSCOPE_BASE_URL = getCfg(
+  'DASHSCOPE_BASE_URL',
+  getCfg('LLM_BASE_URL', 'https://dashscope.aliyuncs.com/compatible-mode/v1')
 ).replace(/\/+$/, '');
-const OPENCODE_MODEL = getCfg('OPENCODE_MODEL', 'glm-5.3-flash');
-const OPENCODE_FALLBACK_MODEL = getCfg('OPENCODE_FALLBACK_MODEL', 'mimo-v2.6-flash');
+const DASHSCOPE_MODEL = getCfg('DASHSCOPE_MODEL', getCfg('LLM_MODEL', 'qwen-plus'));
+const DASHSCOPE_FAST_MODEL = getCfg('DASHSCOPE_FAST_MODEL', getCfg('LLM_FAST_MODEL', 'qwen-flash'));
+const DASHSCOPE_FALLBACK_MODEL = getCfg(
+  'DASHSCOPE_FALLBACK_MODEL',
+  getCfg('LLM_FALLBACK_MODEL', 'qwen-flash')
+);
+const FAST_JSON_TASKS = new Set(['director-brief', 'agent-plan']);
 const TRUST_PROXY = getCfg('TRUST_PROXY', '0') === '1';
 const TRUST_PROXY_HOPS = Math.max(1, Number(getCfg('TRUST_PROXY_HOPS', '1')) || 1);
 const SESSION_SECRET = getCfg('AI_SESSION_SECRET', '') || crypto.randomBytes(32).toString('hex');
@@ -643,22 +648,22 @@ function readJsonBody(req) {
   });
 }
 
-async function callOpenCodeModel(modelName, systemPrompt, userPrompt, temperature, maxTokens, sessionToken) {
+async function callDashScopeModel(modelName, systemPrompt, userPrompt, temperature, maxTokens) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 28_000);
+  const timer = setTimeout(() => controller.abort(), 24_000);
   try {
-    const res = await fetch(`${OPENCODE_BASE_URL}/chat/completions`, {
+    const res = await fetch(`${DASHSCOPE_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${OPENCODE_API_KEY}`,
-        'User-Agent': 'weiguang-life/1.3',
-        'x-opencode-session': `ses_weiguang_${sessionToken}`,
+        Authorization: `Bearer ${DASHSCOPE_API_KEY}`,
+        'User-Agent': 'weiguang-life/1.4',
       },
       body: JSON.stringify({
         model: modelName,
         temperature,
         max_tokens: maxTokens,
+        enable_thinking: false,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
@@ -724,7 +729,7 @@ async function handleAiTask(req, res) {
     sendJson(res, 401, { error: 'Missing, mismatched, or expired session token' });
     return;
   }
-  if (!OPENCODE_API_KEY) {
+  if (!DASHSCOPE_API_KEY) {
     sendJson(res, 503, { error: 'Server AI proxy not configured' });
     return;
   }
@@ -755,14 +760,12 @@ async function handleAiTask(req, res) {
   }
 
   const tryModel = async (modelName) => {
-    const sess = crypto.randomBytes(6).toString('hex');
-    const result = await callOpenCodeModel(
+    const result = await callDashScopeModel(
       modelName,
       cfg.system,
       userPrompt,
       cfg.temperature,
-      cfg.maxTokens,
-      sess
+      cfg.maxTokens
     );
     if (!result.ok) return null;
     let content = '';
@@ -800,9 +803,12 @@ async function handleAiTask(req, res) {
   }
 
   try {
-    let content = await tryModel(OPENCODE_MODEL);
-    if (!content && OPENCODE_FALLBACK_MODEL && OPENCODE_FALLBACK_MODEL !== OPENCODE_MODEL) {
-      content = await tryModel(OPENCODE_FALLBACK_MODEL);
+    const primaryModel = FAST_JSON_TASKS.has(taskName) ? DASHSCOPE_FAST_MODEL : DASHSCOPE_MODEL;
+    const secondaryModel =
+      primaryModel === DASHSCOPE_MODEL ? DASHSCOPE_FALLBACK_MODEL : DASHSCOPE_MODEL;
+    let content = await tryModel(primaryModel);
+    if (!content && secondaryModel && secondaryModel !== primaryModel) {
+      content = await tryModel(secondaryModel);
     }
     if (!content) {
       sendJson(res, 502, { error: 'Upstream AI request failed' });
@@ -955,7 +961,7 @@ export function handleRequest(req, res) {
       return;
     }
     const payload = JSON.stringify({
-      configured: Boolean(OPENCODE_API_KEY),
+      configured: Boolean(DASHSCOPE_API_KEY),
       sessionToken: issueSessionToken(clientIp),
     });
     res.writeHead(200, {
@@ -1041,7 +1047,7 @@ if (isMain) {
     server.listen(port, '0.0.0.0', () => {
       console.log(
         `[weiguang-life] Serving ${distDir} on http://0.0.0.0:${port}/ (AI proxy: ${
-          OPENCODE_API_KEY ? 'enabled (IP-bound HMAC + task-scoped)' : 'disabled'
+          DASHSCOPE_API_KEY ? 'enabled (DashScope Qwen + IP-bound HMAC)' : 'disabled'
         })`
       );
     });

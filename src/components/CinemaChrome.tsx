@@ -398,7 +398,10 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
 
       {/* Bottom Bar: Navigation Left/Center + Prominent Thumb-Zone "问微光" Agent Pill on Mobile/Tablet (<lg) */}
       {!isFirst && (
-        <div className="pointer-events-none absolute right-0 bottom-2.5 left-0 z-30 flex items-center justify-between gap-2 px-3.5 lg:justify-center">
+        <div
+          data-testid="cinema-bottom-dock"
+          className="pointer-events-none absolute right-0 bottom-2.5 left-0 z-30 flex items-center justify-between gap-2 px-3.5 lg:justify-center"
+        >
           <div
             className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border px-1.5 py-1 backdrop-blur-md transition-colors duration-300 ${
               isLight

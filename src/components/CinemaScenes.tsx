@@ -32,6 +32,7 @@ import type {
   LifeAnalysis,
   MemoryCurationReport,
   PrivacyMode,
+  RecurringSubscription,
   SamplePersonaId,
   SeasonId,
 } from '../types';
@@ -214,6 +215,7 @@ export interface CinemaScenesProps {
   onToggleMarkSub: (subId: string) => void;
   onToggleResolvedSub?: (subId: string, subName?: string) => void;
   onToggleResolvedDup?: (dupId: string, merchant?: string) => void;
+  onOpenUnsubscribeGuide?: (sub: RecurringSubscription) => void;
   onDownloadSubsIcs: () => void;
   onDownloadMarkdown: () => void;
   onDownloadCleanCsv: () => void;
@@ -283,6 +285,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   onToggleMarkSub,
   onToggleResolvedSub,
   onToggleResolvedDup,
+  onOpenUnsubscribeGuide,
   onDownloadSubsIcs,
   onDownloadMarkdown,
   onDownloadCleanCsv,
@@ -888,7 +891,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-1-seasons"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[68px] pb-[max(72px,9dvh)] text-left`}
+        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[60px] pb-[74px] text-left`}
       >
         {/* Persistent 4-Plate Optical Cross-Dissolve (zero snap, 720ms pure GPU opacity!) */}
         <div className="stage-parallax-bg pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -1032,7 +1035,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-2-favorite"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden px-6 pt-[64px] pb-[max(60px,8dvh)]`}
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden px-6 pt-[58px] pb-[74px]`}
       >
         <div
           aria-hidden="true"
@@ -1057,7 +1060,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         </div>
 
         <div
-          className="relative z-10 flex flex-1 flex-col justify-center gap-6"
+          className="relative z-10 flex min-h-0 flex-1 flex-col justify-center gap-4 overflow-y-auto [scrollbar-width:none]"
           {...cardHoverHandlers}
         >
           <div className="stage-reveal-1">
@@ -1136,7 +1139,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-3-midnight"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden px-6 pt-[64px] pb-[max(60px,8dvh)]`}
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden px-6 pt-[58px] pb-[74px]`}
       >
         <div
           aria-hidden="true"
@@ -1160,24 +1163,24 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         {isActive && <CinemaParticles theme="dust" />}
 
         <div
-          className="relative z-10 flex flex-1 flex-col justify-center gap-4"
+          className="relative z-10 flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-y-auto [scrollbar-width:none]"
           {...cardHoverHandlers}
         >
           <div className="stage-reveal-1 text-center">
-            <p className="font-mono-num text-[12px] tracking-[0.14em] text-[#FFBF7E]">
+            <p className="font-mono-num text-[11.5px] tracking-[0.14em] text-[#FFBF7E]">
               {dateCn}
             </p>
 
-            <h1 className="font-marquee tabular-nums mt-0.5 text-[70px] leading-[0.94] font-semibold tracking-[0.02em] text-[#FFF4E0] sm:text-[76px]">
+            <h1 className="font-marquee tabular-nums mt-0.5 text-[56px] leading-[0.94] font-semibold tracking-[0.02em] text-[#FFF4E0] sm:text-[62px]">
               {timeStr}
             </h1>
 
-            <p className="font-brush mt-1 text-[26px] tracking-[0.08em] text-[#FFD49B] sm:text-[28px]">
+            <p className="font-brush mt-0.5 text-[23px] tracking-[0.08em] text-[#FFD49B] sm:text-[25px]">
               {latest?.isLateNight ? '你还没睡。' : '全年最晚的一笔。'}
             </p>
           </div>
 
-          <div className="stage-reveal-2 my-0.5 scale-[0.95] sm:scale-100">
+          <div className="stage-reveal-2 -my-3 scale-[0.86] sm:-my-2 sm:scale-[0.9]">
             <MidnightAnalogClock
               timeStr={timeStr}
               hourlyCounts={analysis.practical.hourlyCounts}
@@ -1185,22 +1188,22 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             />
           </div>
 
-          <div className="stage-reveal-3 space-y-3">
+          <div className="stage-reveal-3 space-y-2">
             {latest && (
-              <div className="rounded-2xl border border-[#FFB86B]/24 bg-[#171310]/88 px-4 py-3 text-left">
+              <div className="rounded-2xl border border-[#FFB86B]/24 bg-[#171310]/88 px-3.5 py-2.5 text-left">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="font-cinema truncate text-[16px] text-[#FFF6E6]">
+                  <p className="font-cinema truncate text-[15px] text-[#FFF6E6]">
                     {latest.merchant}
                   </p>
-                  <span className="font-mono-num shrink-0 text-[13.5px] font-semibold text-[#FFB86B]">
+                  <span className="font-mono-num shrink-0 text-[13px] font-semibold text-[#FFB86B]">
                     ¥{latest.amount.toFixed(2)}
                   </span>
                 </div>
-                <p className="mt-0.5 truncate text-[12px] text-[#C8BEB0]">{latest.item}</p>
+                <p className="mt-0.5 truncate text-[11.5px] text-[#D2C4B2]">{latest.item}</p>
               </div>
             )}
 
-            <p className="font-hand text-center text-[17.5px] leading-[1.55] text-[#F2E6D5]">
+            <p className="font-hand text-center text-[15.5px] leading-[1.5] text-[#F5ECDE]">
               {analysis.lateNight.count > 0
                 ? latest?.weekday === analysis.lateNight.peakWeekday
                   ? `“全年共 ${analysis.lateNight.count} 次深夜亮灯，最常晚归的正是${analysis.lateNight.peakWeekday}的夜里。”`
@@ -1222,7 +1225,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-4-wander"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#080D24] px-5 pt-[64px] pb-[max(60px,8dvh)]`}
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#080D24] px-5 pt-[58px] pb-[74px]`}
       >
         <CinemaBackdrop
           src="./art/journey-wander-scene.webp"
@@ -1232,7 +1235,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           tintScrim="linear-gradient(to bottom, rgba(10, 14, 34, 0.72) 0%, rgba(10, 15, 36, 0.56) 46%, rgba(8, 12, 28, 0.88) 100%)"
         />
 
-        <div className="relative z-10 flex flex-1 flex-col justify-center gap-3.5">
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-y-auto [scrollbar-width:none]">
           <div className="stage-reveal-1">
             {!fp.stayedRooted && fp.baseCity && (
               <span className="inline-flex items-center gap-1 rounded-full border border-[#84B0FF]/40 bg-[#122042]/75 px-2.5 py-0.5 text-[11px] text-[#CFE0FF]">
@@ -1498,7 +1501,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-5-milestones"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#100D1C] px-5 pt-[62px] pb-[max(60px,8dvh)]`}
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#100D1C] px-5 pt-[58px] pb-[74px]`}
       >
         <CinemaBackdrop
           src="./art/first-times-hero.webp"
@@ -1508,7 +1511,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           tintScrim="linear-gradient(to bottom, rgba(16, 13, 24, 0.74) 0%, rgba(16, 13, 24, 0.54) 45%, rgba(14, 11, 20, 0.90) 100%)"
         />
 
-        <div className="relative z-10 flex flex-1 flex-col justify-center gap-3" {...cardHoverHandlers}>
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-y-auto [scrollbar-width:none]" {...cardHoverHandlers}>
           {/* Compact Dual Header */}
           <div className="stage-reveal-1 text-center">
             <h1 className="font-cinema cinema-art-glow text-[21.5px] leading-[1.3] tracking-[0.04em] text-[#FFF9EE] sm:text-[23px]">
@@ -1723,7 +1726,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-6-highlights"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[66px] pb-[max(64px,9dvh)]`}
+        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[58px] pb-[74px]`}
       >
         <CinemaBackdrop
           src="./art/highlight-treat-scene.webp"
@@ -1733,7 +1736,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           tintScrim="linear-gradient(to bottom, rgba(22, 13, 24, 0.72) 0%, rgba(28, 16, 26, 0.56) 44%, rgba(16, 10, 20, 0.88) 100%)"
         />
 
-        <div className="relative z-10 flex flex-1 flex-col justify-center gap-3.5">
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-y-auto [scrollbar-width:none]">
           {/* Header */}
           <div className="stage-reveal-1">
             <p className="inline-flex items-center gap-1.5 rounded-full border border-[#E6BC72]/35 bg-[#1B1511]/72 px-2.5 py-0.5 text-[11px] text-[#E6BC72]">
@@ -1804,7 +1807,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-5-quiet"
-        className={`${stageAnimClass} sunlit-paper-stage relative flex h-full w-full flex-col justify-center gap-4 overflow-hidden px-6 pt-[70px] pb-[max(64px,9dvh)]`}
+        className={`${stageAnimClass} sunlit-paper-stage relative flex h-full w-full flex-col overflow-hidden px-5 pt-[58px] pb-[74px] sm:px-6`}
       >
         <SunlitLeafShadows />
         <span
@@ -1814,22 +1817,23 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           白
         </span>
 
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-y-auto [scrollbar-width:none]">
         {/* Top Daylight Giant Numeral Hero */}
         <div className="relative z-10">
-          <p className="stage-reveal-1 text-[14px] text-[#6B4E37]">这一年，你一共有</p>
+          <p className="stage-reveal-1 text-[13px] text-[#6B4E37]">这一年，你一共有</p>
 
           <div className="stage-reveal-2 mt-0.5 flex items-baseline gap-2">
-            <span className="font-marquee tabular-nums text-[84px] leading-[0.9] font-semibold text-[#9B3424]">
+            <span className="font-marquee tabular-nums text-[64px] leading-[0.9] font-semibold text-[#9B3424] sm:text-[72px]">
               <RollingNumber value={analysis.totalQuietDays} active={isActive} delayMs={180} />
             </span>
-            <span className="font-brush text-[36px] text-[#3A271B]">天</span>
+            <span className="font-brush text-[30px] text-[#3A271B]">天</span>
           </div>
 
-          <h1 className="stage-reveal-2 font-brush mt-1 text-[32px] tracking-[0.08em] text-[#2A1C12]">
+          <h1 className="stage-reveal-2 font-brush mt-0.5 text-[26px] tracking-[0.06em] text-[#2A1C12] sm:text-[28px]">
             一分钱也没有花
           </h1>
 
-          <p className="stage-reveal-3 mt-1.5 text-[14px] leading-[1.7] text-[#5C4636] [text-wrap:balance]">
+          <p className="stage-reveal-3 mt-1 text-[13px] leading-[1.55] text-[#5C4636] [text-wrap:balance]">
             {analysis.practical.dualSourceMerged
               ? '微信 + 支付宝逐日核验，没花钱的日子都留给了自己。'
               : '没有花钱的日子，时间彻底还给了阳光与自己。'}
@@ -1849,7 +1853,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </div>
               <div className="mt-2 grid grid-cols-12 items-end gap-1">
                 {analysis.practical.quietDaysByMonth.map((cnt, mIdx) => {
-                  const barH = cnt === 0 ? 4 : Math.max(10, Math.round((cnt / maxM) * 44));
+                  const barH = cnt === 0 ? 4 : Math.max(8, Math.round((cnt / maxM) * 34));
                   const isPeakMonth = cnt === maxM && cnt > 0;
                   const isSelected = activeM === mIdx;
                   return (
@@ -1869,7 +1873,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                       >
                         {cnt > 0 ? cnt : ''}
                       </span>
-                      <div className="flex h-[46px] w-full items-end justify-center">
+                      <div className="flex h-[36px] w-full items-end justify-center">
                         <span
                           className={`block w-[13px] rounded-t-[3px] transition-colors duration-200 ${
                             cnt === 0
@@ -1956,120 +1960,123 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           )}
 
           {safeQuiet && (
-            <div className="relative" {...cardHoverHandlers}>
-              {allQuietDays.length > 1 && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-1.5 top-2 -bottom-1.5 rounded-2xl border border-[#8C6D53]/18 bg-[#FBF4E5] shadow-sm"
-                />
-              )}
-              <div
-                className="calendar-tear-sheet montage-calendar relative z-10 overflow-hidden rounded-2xl text-left rotate-[0.6deg]"
-                data-phase={quietMontage.phase}
-              >
-                <div className="flex items-center justify-between bg-[#9B3424] px-4 py-2 text-[#FFF8EC]">
-                  <span className="font-mono-num text-[11px] tracking-[0.12em]">
-                    {safeQuiet.date.slice(0, 4)} · {SEASON_META[safeQuiet.season].name}季留白
-                  </span>
-                  <span className="font-mono-num rounded-full bg-[#FFF8EC]/18 px-2 py-0.5 text-[10.5px] font-semibold">
-                    ¥0.00
-                  </span>
-                </div>
-
-                <div className="border-b border-dashed border-[#8C6D53]/28 px-4 pt-3.5 pb-3">
-                  <div>
-                    <div className="flex items-end justify-between">
-                      <div className="flex items-baseline gap-1">
-                        <span className="font-marquee tabular-nums text-[44px] leading-none font-semibold text-[#2A1C12]">
-                          {qDay}
-                        </span>
-                        <span className="font-cinema text-[14px] text-[#7A5E47]">/ {qMonth}月</span>
-                      </div>
-                      <span className="font-brush rounded border border-[#9B3424]/55 px-2 py-0.5 text-[14px] text-[#9B3424]">
-                        今日宜放空
-                      </span>
-                    </div>
-
-                    {editingQuiet ? (
-                      <div className="mt-3 space-y-2">
-                        <input
-                          id="cinema-quiet-input"
-                          type="text"
-                          value={quietDraft}
-                          onChange={(e) => setQuietDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              onSaveQuietNote(safeQuiet.date, quietDraft.trim());
-                              setEditingQuiet(false);
-                              onEditingChange(false);
-                            }
-                            if (e.key === 'Escape') {
-                              setEditingQuiet(false);
-                              onEditingChange(false);
-                            }
-                          }}
-                          placeholder="写一句那天真实的小事"
-                          maxLength={60}
-                          autoFocus
-                          className="w-full rounded-xl border border-[#9B3424]/45 bg-[#FAF3E5] px-3 py-1.5 text-xs text-[#2A1C12]"
-                        />
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSaveQuietNote(safeQuiet.date, quietDraft.trim());
-                              setEditingQuiet(false);
-                              onEditingChange(false);
-                            }}
-                            className="pressable rounded-full bg-[#9B3424] px-3.5 py-1 text-[11px] font-semibold text-white"
-                          >
-                            印进海报
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingQuiet(false);
-                              onEditingChange(false);
-                            }}
-                            className="px-2 py-1 text-[11px] text-[#6B4E37]"
-                          >
-                            取消
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="font-hand mt-3 text-[20px] leading-[1.6] text-[#2C1E14]">
-                        “{safeQuiet.customText || safeQuiet.perhapsText}”
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {!editingQuiet && (
-                  <div className="flex items-center justify-between bg-[#FAF3E5]/65 px-4 py-2">
-                    <span className="text-[10.5px] text-[#7A5E47]">
-                      {safeQuiet.customText ? '你的真实补记' : '真实无消费日'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuietDraft(safeQuiet.customText || '');
-                        setEditingQuiet(true);
-                        onEditingChange(true);
-                      }}
-                      className="pressable inline-flex items-center gap-1 text-[11px] font-medium text-[#9B3424] hover:underline"
-                    >
-                      <Feather className="h-3 w-3" />
-                      <span>{safeQuiet.customText ? '修改这句' : '改写成我的那天'}</span>
-                    </button>
-                  </div>
+            <div className="space-y-2.5" {...cardHoverHandlers}>
+              <div className="relative">
+                {allQuietDays.length > 1 && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-1.5 top-2 -bottom-1 rounded-2xl border border-[#8C6D53]/18 bg-[#FBF4E5] shadow-sm"
+                  />
                 )}
+                <div
+                  className="calendar-tear-sheet montage-calendar relative z-10 overflow-hidden rounded-2xl text-left rotate-[0.4deg]"
+                  data-phase={quietMontage.phase}
+                >
+                  <div className="flex items-center justify-between bg-[#9B3424] px-4 py-1.5 text-[#FFF8EC]">
+                    <span className="font-mono-num text-[11px] tracking-[0.12em]">
+                      {safeQuiet.date.slice(0, 4)} · {SEASON_META[safeQuiet.season].name}季留白
+                    </span>
+                    <span className="font-mono-num rounded-full bg-[#FFF8EC]/18 px-2 py-0.5 text-[10.5px] font-semibold">
+                      ¥0.00
+                    </span>
+                  </div>
+
+                  <div className="border-b border-dashed border-[#8C6D53]/28 px-4 pt-2.5 pb-2.5">
+                    <div>
+                      <div className="flex items-end justify-between">
+                        <div className="flex items-baseline gap-1">
+                          <span className="font-marquee tabular-nums text-[36px] leading-none font-semibold text-[#2A1C12]">
+                            {qDay}
+                          </span>
+                          <span className="font-cinema text-[13.5px] text-[#7A5E47]">/ {qMonth}月</span>
+                        </div>
+                        <span className="font-brush rounded border border-[#9B3424]/55 px-2 py-0.5 text-[13px] text-[#9B3424]">
+                          今日宜放空
+                        </span>
+                      </div>
+
+                      {editingQuiet ? (
+                        <div className="mt-2.5 space-y-2">
+                          <input
+                            id="cinema-quiet-input"
+                            type="text"
+                            value={quietDraft}
+                            onChange={(e) => setQuietDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                onSaveQuietNote(safeQuiet.date, quietDraft.trim());
+                                setEditingQuiet(false);
+                                onEditingChange(false);
+                              }
+                              if (e.key === 'Escape') {
+                                setEditingQuiet(false);
+                                onEditingChange(false);
+                              }
+                            }}
+                            placeholder="写一句那天真实的小事"
+                            maxLength={60}
+                            autoFocus
+                            className="w-full rounded-xl border border-[#9B3424]/45 bg-[#FAF3E5] px-3 py-1.5 text-xs text-[#2A1C12]"
+                          />
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSaveQuietNote(safeQuiet.date, quietDraft.trim());
+                                setEditingQuiet(false);
+                                onEditingChange(false);
+                              }}
+                              className="pressable rounded-full bg-[#9B3424] px-3.5 py-1 text-[11px] font-semibold text-white"
+                            >
+                              印进海报
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingQuiet(false);
+                                onEditingChange(false);
+                              }}
+                              className="px-2 py-1 text-[11px] text-[#6B4E37]"
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="font-hand mt-2 text-[17.5px] leading-[1.52] text-[#2C1E14]">
+                          “{safeQuiet.customText || safeQuiet.perhapsText}”
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {!editingQuiet && (
+                    <div className="flex items-center justify-between bg-[#FAF3E5]/65 px-4 py-1.5">
+                      <span className="text-[10.5px] text-[#7A5E47]">
+                        {safeQuiet.customText ? '你的真实补记' : '真实无消费日'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuietDraft(safeQuiet.customText || '');
+                          setEditingQuiet(true);
+                          onEditingChange(true);
+                        }}
+                        className="pressable inline-flex items-center gap-1 text-[11px] font-medium text-[#9B3424] hover:underline"
+                      >
+                        <Feather className="h-3 w-3" />
+                        <span>{safeQuiet.customText ? '修改这句' : '改写成我的那天'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="mt-2">
+              <div>
                 {renderDirectorNote(directorBrief?.sceneNotes.quiet, 7, 'light')}
               </div>
             </div>
           )}
+        </div>
         </div>
       </section>
     );
@@ -2484,15 +2491,16 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-dashed border-[#174C3A]/12 pt-2">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <a
-                                  href={guide.deeplinkUrl}
+                                <button
+                                  type="button"
                                   data-testid={`sub-deeplink-${sub.id}`}
+                                  onClick={() => onOpenUnsubscribeGuide?.(sub)}
                                   title={guide.shortPath}
                                   className="pressable inline-flex items-center gap-1 rounded-full bg-[#174C3A] px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-[#1E6B52]"
                                 >
                                   <span>{guide.deeplinkLabel}</span>
                                   <ChevronRight className="h-2.5 w-2.5" />
-                                </a>
+                                </button>
                                 <button
                                   type="button"
                                   data-testid={`sub-copy-steps-${sub.id}`}

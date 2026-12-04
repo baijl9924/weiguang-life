@@ -26,6 +26,7 @@ import type {
   BillRecord,
   LifeAnalysis,
   PrivacyMode,
+  RecurringSubscription,
   SamplePersonaId,
 } from '../types';
 import { SAMPLE_PERSONAS } from '../data/sampleLedger';
@@ -198,6 +199,7 @@ export interface AgentCopilotPanelProps {
   onToggleMarkSub: (subId: string) => void;
   onToggleResolvedSub?: (subId: string, subName?: string) => void;
   onToggleResolvedDup?: (dupId: string, merchant?: string) => void;
+  onOpenUnsubscribeGuide?: (sub: RecurringSubscription) => void;
   onDownloadSubsIcs: () => void;
   onDownloadMarkdown: () => void;
   onOpenImport: () => void;
@@ -237,6 +239,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     onToggleMarkSub,
     onToggleResolvedSub,
     onToggleResolvedDup,
+    onOpenUnsubscribeGuide,
     onDownloadSubsIcs,
     onDownloadMarkdown,
     onOpenImport,
@@ -834,14 +837,15 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                                   </button>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <a
-                                    href={guide.deeplinkUrl}
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenUnsubscribeGuide?.(sub)}
                                     title={guide.shortPath}
                                     className="pressable inline-flex items-center gap-1 rounded-full bg-[#E6BC72] px-2.5 py-0.5 text-[10px] font-semibold text-[#1A1106] hover:bg-[#F3D598]"
                                   >
                                     <span>{guide.deeplinkLabel}</span>
                                     <ChevronRight className="h-2.5 w-2.5" />
-                                  </a>
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() =>

@@ -1,13 +1,10 @@
 /**
- * Mature Open-Source Gentle Stage Transition Choreography Engine (powered by motion@14.14.0).
- * Incorporates principles from:
- * - Emil Kowalski (improve-animations / AUDIT.md): custom silk ease-out curves, no scale(0),
- *   interruptible AnimatePresence, subtle blur-masked crossfades (<8px) to prevent double-exposure.
- * - Jakub Antalik (transitions.dev / transitions-polish): soft focal blur (3px-5px -> 0),
- *   asymmetric faster exit than enter, clean transform/clip-path settle.
- * - Codrops / Swiper CreativeEffect / Chrome View Transitions API: 6 unmistakably distinct
- *   spatial geometries (Lens Bloom, Editorial Curtain, Horizontal Film Pan, Radial Dawn Iris,
- *   Gentle Book-Leaf Turn, Darkroom Polaroid Float) — all silky, unhurried, and zero-dizziness.
+ * Stage Transition Choreography Engine (powered by motion@14.14.0).
+ * Strictly follows Emil Kowalski's motion craft & 120Hz 8ms frame budget:
+ * - Strong ease-out [0.23, 1, 0.32, 1] and drawer curve [0.32, 0.72, 0, 1] (zero sluggish ease-in)
+ * - Pure GPU-composited transform, opacity, and clip-path only (zero full-screen filter: blur)
+ * - Asymmetric faster exit (280-360ms) than enter (420-520ms) for interruptible rapid navigation
+ * - Graceful opacity-only fallback under prefers-reduced-motion: reduce
  */
 
 import type { TargetAndTransition, Transition, Variants } from 'motion/react';
@@ -28,8 +25,8 @@ export interface StageTxMeta {
 }
 
 export const STAGE_TX_META: Record<StageTxKind, StageTxMeta> = {
-  portal: { kind: 'portal', label: '柔焦穿镜', shortHint: '柔焦穿镜' },
-  stack: { kind: 'stack', label: '宣纸柔幕', shortHint: '宣纸柔幕' },
+  portal: { kind: 'portal', label: '穿镜入画', shortHint: '穿镜入画' },
+  stack: { kind: 'stack', label: '宣纸轻揭', shortHint: '宣纸轻揭' },
   pan: { kind: 'pan', label: '胶片横移', shortHint: '胶片横移' },
   glow: { kind: 'glow', label: '流光浮镜', shortHint: '流光浮镜' },
   iris: { kind: 'iris', label: '晨曦圆幕', shortHint: '晨曦圆幕' },
@@ -39,13 +36,13 @@ export const STAGE_TX_META: Record<StageTxKind, StageTxMeta> = {
 
 export const STAGE_TX_MODES: Array<{ id: StageTxMode; label: string; toast: string }> = [
   { id: 'auto', label: '导演混切', toast: '转场风格：导演混切（7 种柔和转场各不相同）' },
-  { id: 'pan', label: '胶片横移', toast: '转场风格：35mm 胶片横向景深推移' },
+  { id: 'pan', label: '胶片横移', toast: '转场风格：35mm 胶片横向推移' },
   { id: 'sheet', label: '书页轻翻', toast: '转场风格：温润手账书页轻翻' },
-  { id: 'iris', label: '晨曦圆幕', toast: '转场风格：晨曦光晕有机圆幕绽放' },
-  { id: 'glow', label: '流光浮镜', toast: '转场风格：黄昏流光斜幕浮镜' },
-  { id: 'portal', label: '柔焦穿镜', toast: '转场风格：电影柔焦穿镜溶入' },
-  { id: 'stack', label: '宣纸柔幕', toast: '转场风格：宣纸圆角画布轻揭' },
-  { id: 'finale', label: '暗房显影', toast: '转场风格：拍立得暗房浮升显影' },
+  { id: 'iris', label: '晨曦圆幕', toast: '转场风格：晨曦有机圆幕绽放' },
+  { id: 'glow', label: '流光浮镜', toast: '转场风格：黄昏斜幕浮镜' },
+  { id: 'portal', label: '穿镜入画', toast: '转场风格：电影穿镜溶入' },
+  { id: 'stack', label: '宣纸轻揭', toast: '转场风格：宣纸画布轻揭' },
+  { id: 'finale', label: '暗房显影', toast: '转场风格：拍立得暗房浮升' },
 ];
 
 export function resolveStageTxKind(
@@ -74,26 +71,23 @@ export function resolveStageTxKind(
   return 'portal';
 }
 
-const EASE_SILK: [number, number, number, number] = [0.36, 0.04, 0.2, 1];
-const EASE_EDITORIAL: [number, number, number, number] = [0.45, 0.04, 0.22, 1];
-const EASE_EXIT: [number, number, number, number] = [0.4, 0.05, 0.24, 1];
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
+const EASE_DRAWER: [number, number, number, number] = [0.32, 0.72, 0, 1];
 
 const BASE_REST: TargetAndTransition = {
   opacity: 1,
   x: '0%',
   y: '0%',
   scale: 1,
-  filter: 'blur(0px)',
   pointerEvents: 'auto',
   zIndex: 20,
   transitionEnd: {
-    filter: 'none',
     clipPath: 'none',
     pointerEvents: 'auto',
   },
 };
 
-function makeTransition(duration: number, ease = EASE_SILK): Transition {
+function makeTransition(duration: number, ease = EASE_OUT): Transition {
   return { duration, ease };
 }
 
@@ -104,78 +98,66 @@ export const STAGE_SCENE_VARIANTS: Variants = {
     }
     const { kind, dir } = c;
     switch (kind) {
-      // 0 -> 1: Soft cinema lens focus drift (Apple / Codrops focal bloom)
       case 'portal':
         return {
           opacity: 0,
-          scale: dir > 0 ? 0.92 : 1.08,
-          filter: 'blur(6px)',
+          scale: dir > 0 ? 0.94 : 1.05,
           zIndex: 20,
         };
 
-      // 1 -> 2: Editorial rounded rice-paper curtain unveil (Codrops / Emil Kowalski clip-path inset)
       case 'stack':
         return {
-          opacity: 0.96,
-          scale: 1.04,
+          opacity: 0.98,
+          scale: 1.02,
           clipPath:
             dir > 0
-              ? 'inset(100% 0% 0% 0% round 32px)'
-              : 'inset(0% 0% 100% 0% round 32px)',
+              ? 'inset(100% 0% 0% 0% round 28px)'
+              : 'inset(0% 0% 100% 0% round 28px)',
           zIndex: 24,
         };
 
-      // 2 -> 3: 35mm horizontal parallax film pan (Swiper CreativeEffect horizontal depth)
       case 'pan':
         return {
-          opacity: 0.72,
-          x: dir > 0 ? '100%' : '-100%',
-          scale: 0.96,
-          filter: 'blur(2.5px)',
+          opacity: 0.85,
+          x: dir > 0 ? '96%' : '-96%',
+          scale: 0.97,
           zIndex: 24,
         };
 
-      // 3 -> 4: Golden-hour luminous floating drift (warm diagonal silk veil)
       case 'glow':
         return {
           opacity: 0,
-          x: dir > 0 ? '14%' : '-14%',
-          y: dir > 0 ? '8%' : '-8%',
-          scale: 1.05,
-          filter: 'blur(5px)',
+          x: dir > 0 ? '10%' : '-10%',
+          y: dir > 0 ? '5%' : '-5%',
+          scale: 1.03,
           zIndex: 23,
         };
 
-      // 4 -> 5: Organic radial dawn iris bloom (View Transitions API radial mask)
       case 'iris':
         return {
-          opacity: 0.94,
-          scale: 1.045,
-          clipPath: 'circle(0% at 50% 48%)',
+          opacity: 0.96,
+          scale: 1.03,
+          clipPath: 'circle(4% at 50% 48%)',
           zIndex: 24,
         };
 
-      // 4 -> 5: Gentle 3D editorial book-leaf turn (entering leaf arcs cleanly over receding page, zero Z-clip!)
       case 'sheet':
         return {
-          opacity: 0.16,
-          x: dir > 0 ? '28%' : '-28%',
-          rotateY: dir > 0 ? -18 : 18,
-          scale: 0.96,
-          filter: 'blur(3px)',
+          opacity: 0.25,
+          x: dir > 0 ? '22%' : '-22%',
+          rotateY: dir > 0 ? -12 : 12,
+          scale: 0.97,
           transformPerspective: 1400,
           transformOrigin: dir > 0 ? '100% 50%' : '0% 50%',
           zIndex: 24,
         };
 
-      // 5 -> 6: Soft floating polaroid darkroom reveal
       case 'finale':
         return {
           opacity: 0,
-          y: dir > 0 ? '8%' : '-8%',
-          scale: 0.91,
-          rotate: dir > 0 ? -1.8 : 1.8,
-          filter: 'blur(6px)',
+          y: dir > 0 ? '6%' : '-6%',
+          scale: 0.94,
+          rotate: dir > 0 ? -1.2 : 1.2,
           zIndex: 22,
         };
     }
@@ -186,7 +168,7 @@ export const STAGE_SCENE_VARIANTS: Variants = {
       return {
         opacity: 1,
         pointerEvents: 'auto',
-        transition: { duration: 0.24, ease: 'easeOut' },
+        transition: { duration: 0.2, ease: 'easeOut' },
       };
     }
     const { kind } = c;
@@ -194,11 +176,11 @@ export const STAGE_SCENE_VARIANTS: Variants = {
       return {
         opacity: 1,
         scale: 1,
-        clipPath: 'circle(112% at 50% 48%)',
+        clipPath: 'circle(115% at 50% 48%)',
         pointerEvents: 'auto',
         zIndex: 20,
         transitionEnd: { clipPath: 'none', pointerEvents: 'auto' },
-        transition: makeTransition(0.92, EASE_EDITORIAL),
+        transition: makeTransition(0.52, EASE_DRAWER),
       };
     }
     if (kind === 'stack') {
@@ -209,19 +191,19 @@ export const STAGE_SCENE_VARIANTS: Variants = {
         pointerEvents: 'auto',
         zIndex: 20,
         transitionEnd: { clipPath: 'none', pointerEvents: 'auto' },
-        transition: makeTransition(0.86, EASE_EDITORIAL),
+        transition: makeTransition(0.48, EASE_DRAWER),
       };
     }
     if (kind === 'pan') {
       return {
         ...BASE_REST,
-        transition: makeTransition(0.84, EASE_EDITORIAL),
+        transition: makeTransition(0.46, EASE_DRAWER),
       };
     }
     if (kind === 'glow') {
       return {
         ...BASE_REST,
-        transition: makeTransition(0.88, EASE_SILK),
+        transition: makeTransition(0.46, EASE_OUT),
       };
     }
     if (kind === 'sheet') {
@@ -229,20 +211,19 @@ export const STAGE_SCENE_VARIANTS: Variants = {
         ...BASE_REST,
         rotateY: 0,
         transformPerspective: 1350,
-        transition: makeTransition(0.86, EASE_EDITORIAL),
+        transition: makeTransition(0.46, EASE_OUT),
       };
     }
     if (kind === 'finale') {
       return {
         ...BASE_REST,
         rotate: 0,
-        transition: makeTransition(0.88, EASE_SILK),
+        transition: makeTransition(0.48, EASE_OUT),
       };
     }
-    // portal
     return {
       ...BASE_REST,
-      transition: makeTransition(0.86, EASE_SILK),
+      transition: makeTransition(0.44, EASE_OUT),
     };
   },
 
@@ -251,7 +232,7 @@ export const STAGE_SCENE_VARIANTS: Variants = {
       return {
         opacity: 0,
         pointerEvents: 'none',
-        transition: { duration: 0.18, ease: 'easeOut' },
+        transition: { duration: 0.16, ease: 'easeOut' },
       };
     }
     const { kind, dir } = c;
@@ -259,77 +240,70 @@ export const STAGE_SCENE_VARIANTS: Variants = {
       case 'portal':
         return {
           opacity: 0,
-          scale: dir > 0 ? 1.08 : 0.92,
-          filter: 'blur(6px)',
+          scale: dir > 0 ? 1.05 : 0.94,
           pointerEvents: 'none',
           zIndex: 10,
-          transition: makeTransition(0.72, EASE_EXIT),
+          transition: makeTransition(0.32, EASE_OUT),
         };
 
       case 'stack':
         return {
-          opacity: 0.24,
-          scale: 0.93,
-          y: dir > 0 ? '-3%' : '3%',
-          filter: 'blur(3px)',
+          opacity: 0.25,
+          scale: 0.95,
+          y: dir > 0 ? '-2.5%' : '2.5%',
           pointerEvents: 'none',
           zIndex: 10,
-          transition: makeTransition(0.78, EASE_EDITORIAL),
+          transition: makeTransition(0.34, EASE_DRAWER),
         };
 
       case 'pan':
         return {
-          opacity: 0.18,
-          x: dir > 0 ? '-34%' : '34%',
-          scale: 0.93,
-          filter: 'blur(2.5px)',
+          opacity: 0.2,
+          x: dir > 0 ? '-28%' : '28%',
+          scale: 0.95,
           pointerEvents: 'none',
           zIndex: 10,
-          transition: makeTransition(0.76, EASE_EDITORIAL),
+          transition: makeTransition(0.34, EASE_DRAWER),
         };
 
       case 'glow':
         return {
           opacity: 0,
-          x: dir > 0 ? '-10%' : '10%',
-          y: dir > 0 ? '-5%' : '5%',
-          scale: 0.94,
-          filter: 'blur(4px)',
+          x: dir > 0 ? '-8%' : '8%',
+          y: dir > 0 ? '-4%' : '4%',
+          scale: 0.96,
           pointerEvents: 'none',
           zIndex: 10,
-          transition: makeTransition(0.74, EASE_EXIT),
+          transition: makeTransition(0.32, EASE_OUT),
         };
 
       case 'iris':
         return {
           opacity: 0.35,
-          scale: 0.96,
-          filter: 'blur(2.5px)',
+          scale: 0.97,
           pointerEvents: 'none',
           zIndex: 10,
-          transition: makeTransition(0.82, EASE_EDITORIAL),
+          transition: makeTransition(0.36, EASE_DRAWER),
         };
 
       case 'sheet':
         return {
           opacity: 0,
-          x: dir > 0 ? '-14%' : '14%',
-          scale: 0.94,
-          filter: 'blur(3px)',
+          x: dir > 0 ? '-12%' : '12%',
+          scale: 0.96,
           pointerEvents: 'none',
           zIndex: 10,
-          transition: makeTransition(0.72, EASE_EDITORIAL),
+          transition: makeTransition(0.3, EASE_OUT),
         };
 
       case 'finale':
         return {
           opacity: 0,
-          scale: 0.92,
-          y: dir > 0 ? '-3%' : '3%',
-          filter: 'blur(4.5px)',
+          scale: 0.95,
+          y: dir > 0 ? '-2.5%' : '2.5%',
           pointerEvents: 'none',
           zIndex: 10,
-          transition: makeTransition(0.72, EASE_EXIT),
+          transition: makeTransition(0.32, EASE_OUT),
         };
     }
   },

@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Feather,
   FileSpreadsheet,
   Lock,
   RotateCcw,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -154,7 +154,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
       <div
         data-open={open}
         onClick={onClose}
-        className="drawer-backdrop fixed inset-0 bg-[#080510]/68 backdrop-blur-xs"
+        className="drawer-backdrop fixed inset-0 bg-[#0B0907]/72 backdrop-blur-xs"
       />
 
       <div
@@ -162,7 +162,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
         aria-modal="true"
         aria-label="放映室抽屉：添微光、导账单或隐私设置"
         data-open={open}
-        className="drawer-panel fixed right-0 bottom-0 flex max-h-[88dvh] w-full flex-col rounded-t-2xl border-t border-[var(--gold-hairline-strong)] bg-[#191227] text-[var(--ink-primary)] sm:top-0 sm:max-h-none sm:max-w-[452px] sm:rounded-none sm:border-t-0 sm:border-l"
+        className="drawer-panel fixed right-0 bottom-0 flex max-h-[88dvh] w-full flex-col rounded-t-2xl border-t border-[var(--gold-hairline-strong)] bg-[#1B1612] text-[var(--ink-primary)] sm:top-0 sm:max-h-none sm:max-w-[452px] sm:rounded-none sm:border-t-0 sm:border-l"
       >
         {/* Drawer header */}
         <div className="flex items-center justify-between border-b border-[var(--gold-hairline)] px-6 py-4">
@@ -250,7 +250,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                   type="date"
                   value={glimmerDate}
                   onChange={(e) => setGlimmerDate(e.target.value)}
-                  className="font-mono-num w-full rounded-xl border border-[var(--gold-hairline)] bg-[#110B1C] px-3.5 py-2 text-sm text-[var(--ink-primary)]"
+                  className="font-mono-num w-full rounded-xl border border-[var(--gold-hairline)] bg-[#14100D] px-3.5 py-2 text-sm text-[var(--ink-primary)]"
                 />
               </div>
 
@@ -269,7 +269,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                   value={glimmerText}
                   onChange={(e) => setGlimmerText(e.target.value)}
                   placeholder="比如：下班在过街天桥停了三分钟，看见整片粉紫色晚霞。"
-                  className="w-full resize-none rounded-xl border border-[var(--gold-hairline)] bg-[#110B1C] px-3.5 py-2.5 text-sm leading-[1.7] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                  className="w-full resize-none rounded-xl border border-[var(--gold-hairline)] bg-[#14100D] px-3.5 py-2.5 text-sm leading-[1.7] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
                 />
               </div>
 
@@ -277,7 +277,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                 type="submit"
                 className="gold-cta-btn pressable inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold"
               >
-                <Sparkles className="h-4 w-4" strokeWidth={1.8} />
+                <Feather className="h-4 w-4" strokeWidth={1.8} />
                 <span>收进微光画卷</span>
               </button>
             </form>
@@ -480,7 +480,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
                   placeholder={'2026-04-12 13:18 阿婆手擀馄饨铺 24\n2026-10-15 18:50 阿婆手擀馄饨铺 26\n2026-10-22 22:48 巷口老鸭粉丝汤 24'}
-                  className="font-mono-num w-full rounded-xl border border-[var(--gold-hairline)] bg-[#110B1C] px-3.5 py-2.5 text-xs leading-[1.7] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                  className="font-mono-num w-full rounded-xl border border-[var(--gold-hairline)] bg-[#14100D] px-3.5 py-2.5 text-xs leading-[1.7] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
                 />
                 <button
                   type="button"

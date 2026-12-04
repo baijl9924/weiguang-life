@@ -1,9 +1,9 @@
 import React from 'react';
 import {
-  Bot,
   ChevronLeft,
   ChevronRight,
   Disc3,
+  MessageSquareText,
   Music2,
   Pause,
   Play,
@@ -46,7 +46,7 @@ export const CINEMA_SCENES: CinemaSceneMeta[] = [
     shortLabel: '四季',
     chromeTheme: 'dark',
     chromeTone: 'dark',
-    ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 35%, #2B243E 0%, #0E0B1A 68%, #07050E 100%)',
+    ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 35%, #2E251E 0%, #171310 68%, #0E0B09 100%)',
     nextHint: '照顾自己',
   },
   {
@@ -94,7 +94,7 @@ export const CINEMA_SCENES: CinemaSceneMeta[] = [
     shortLabel: '终幕',
     chromeTheme: 'light',
     chromeTone: 'light',
-    ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 35%, #2A2044 0%, #110D1E 68%, #090612 100%)',
+    ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 35%, #2C221A 0%, #171310 68%, #0E0B09 100%)',
     nextHint: '',
   },
 ];
@@ -173,10 +173,10 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
   const isVermilion = tone === 'vermilion';
 
   const pillSurface = isLight
-    ? 'border-[#2A1C12]/12 bg-[#FFFBF4]/84 text-[#2A1C12] hover:bg-[#FFFBF4]'
+    ? 'border-[#2A1C12]/14 bg-[#FFFBF4]/86 text-[#2A1C12] hover:bg-[#FFFBF4]'
     : isVermilion
-      ? 'border-[#FFF5E4]/25 bg-[#5E110E]/48 text-[#FFF8EE] hover:bg-[#5E110E]/72'
-      : 'border-white/16 bg-[#0B0914]/56 text-[#F5EAD8] hover:bg-[#0B0914]/82';
+      ? 'border-[#FFF5E4]/25 bg-[#5E110E]/52 text-[#FFF8EE] hover:bg-[#5E110E]/74'
+      : 'border-white/16 bg-[#171310]/68 text-[#F5EAD8] hover:bg-[#171310]/88';
 
   const trackBg = isLight
     ? 'bg-[#2A1C12]/14'
@@ -324,16 +324,16 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenMobileAgent}
-              aria-label="打开微光生活智能体"
-              className={`pressable inline-flex h-[26px] items-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold transition-colors duration-300 sm:h-7 sm:text-[11px] lg:hidden ${
+              aria-label="打开问微光生活助手"
+              className={`pressable inline-flex h-[28px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors duration-200 sm:h-7 lg:hidden ${
                 isLight
-                  ? 'border-[#2A1C12]/16 bg-[#2A1C12] text-[#FCE8BA]'
+                  ? 'border-[#2A1C12]/16 bg-[#2A1C12] text-[#E6BC72]'
                   : isVermilion
                     ? 'border-[#FFF5E2]/35 bg-[#5E110E]/82 text-[#FFF5E2]'
-                    : 'border-[#FCE8BA]/45 bg-[#19122B]/85 text-[#FCE8BA]'
+                    : 'border-[#E6BC72]/45 bg-[#1E1813]/88 text-[#E6BC72]'
               }`}
             >
-              <Bot className="h-3 w-3" strokeWidth={2.1} />
+              <MessageSquareText className="h-3 w-3" strokeWidth={2.1} />
               <span>问微光</span>
             </button>
 
@@ -398,7 +398,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                 ? 'border-[#2A1C12]/12 bg-[#FFFBF4]/84 text-[#5A4332]'
                 : isVermilion
                   ? 'border-[#FFF5E4]/22 bg-[#4A0D0B]/68 text-[#FFEAD0]'
-                  : 'border-white/16 bg-[#0B0914]/72 text-[#FCE8BA]'
+                  : 'border-white/16 bg-[#171310]/80 text-[#E6BC72]'
             }`}
           >
             <Music2 className="h-3 w-3 shrink-0" strokeWidth={2} />
@@ -418,7 +418,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                 ? 'border-[#2A1C12]/12 bg-[#FFFBF4]/76 text-[#3E2C1E]'
                 : isVermilion
                   ? 'border-[#FFF5E4]/22 bg-[#4A0D0B]/54 text-[#FFF4E2]'
-                  : 'border-white/14 bg-[#0B0914]/56 text-[#F5EAD8]'
+                  : 'border-white/14 bg-[#171310]/68 text-[#F5EAD8]'
             }`}
           >
             <button

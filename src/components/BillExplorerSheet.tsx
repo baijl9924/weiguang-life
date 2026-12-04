@@ -1,5 +1,5 @@
 import { classifySpendBucket } from '../engine/lifeAnalyzer';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownUp,
@@ -73,6 +73,7 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
   onDownloadCleanCsv,
 }) => {
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [month, setMonth] = useState('all');
   const [category, setCategory] = useState('all');
   const [source, setSource] = useState<SourceFilter>('all');
@@ -192,9 +193,9 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
     return [{ id: 'all', label: '全部', count: records.length }, ...orderedBuckets];
   }, [annotatedRecords, category, records.length]);
 
-  // Execute live filter & sort
+  // Execute live filter & sort using deferred query for zero keystroke jank on 2,000+ rows
   const filteredItems = useMemo(() => {
-    const tokens = query
+    const tokens = deferredQuery
       .trim()
       .toLowerCase()
       .split(/\s+/)
@@ -224,7 +225,7 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
       );
     }
     return sorted;
-  }, [annotatedRecords, query, month, source, category, sort]);
+  }, [annotatedRecords, deferredQuery, month, source, category, sort]);
 
   const filteredRecords = useMemo(
     () => filteredItems.map((i) => i.record),
@@ -267,7 +268,7 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
       <div
         data-open={open}
         onClick={onClose}
-        className="drawer-backdrop fixed inset-0 bg-[#06040D]/74 backdrop-blur-xs"
+        className="drawer-backdrop fixed inset-0 bg-[#0B0907]/74 backdrop-blur-xs"
       />
 
       <div
@@ -275,7 +276,7 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
         aria-modal="true"
         aria-label="全账单合并查账台"
         data-open={open}
-        className="drawer-panel fixed right-0 bottom-0 flex h-[88dvh] w-full flex-col rounded-t-[24px] border-t border-[var(--gold-hairline-strong)] bg-[#130E20]/98 text-[var(--ink-primary)] backdrop-blur-xl sm:top-0 sm:h-full sm:max-w-[540px] sm:rounded-none sm:border-t-0 sm:border-l"
+        className="drawer-panel fixed right-0 bottom-0 flex h-[88dvh] w-full flex-col rounded-t-[24px] border-t border-[var(--gold-hairline-strong)] bg-[#171310]/98 text-[var(--ink-primary)] backdrop-blur-xl sm:top-0 sm:h-full sm:max-w-[540px] sm:rounded-none sm:border-t-0 sm:border-l"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[var(--gold-hairline)] px-5 py-4 sm:px-6">
@@ -322,7 +323,7 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜商户、商品或日期（如 咖啡 / 迪士尼）"
-              className="w-full rounded-xl border border-white/16 bg-[#0B0814]/80 py-2.5 pr-9 pl-10 text-[13px] text-[#FFF9EE] placeholder:text-[#A89B87] transition-colors focus:border-[#FCE8BA]/65 focus:outline-none"
+              className="w-full rounded-xl border border-white/16 bg-[#120E0B]/85 py-2.5 pr-9 pl-10 text-[13px] text-[#FFF9EE] placeholder:text-[#A89B87] transition-colors focus:border-[#E6BC72]/65 focus:outline-none"
             />
             {query && (
               <button
@@ -345,13 +346,13 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
               id="bill-explorer-month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
-              className="font-mono-num rounded-lg border border-white/16 bg-[#1B142C] px-2.5 py-1.5 text-[12px] text-[#FFF5E2] transition-colors focus:border-[#FCE8BA]/65 focus:outline-none"
+              className="font-mono-num rounded-lg border border-white/16 bg-[#221C17] px-2.5 py-1.5 text-[12px] text-[#FFF5E2] transition-colors focus:border-[#E6BC72]/65 focus:outline-none"
             >
-              <option value="all" className="bg-[#1B142C] text-[#FFF5E2]">
+              <option value="all" className="bg-[#221C17] text-[#FFF5E2]">
                 全部月份（{availableMonths.length}个月）
               </option>
               {availableMonths.map(([ym, cnt]) => (
-                <option key={ym} value={ym} className="bg-[#1B142C] text-[#FFF5E2]">
+                <option key={ym} value={ym} className="bg-[#221C17] text-[#FFF5E2]">
                   {ym.replace('-', '年')}月（{cnt}笔）
                 </option>
               ))}
@@ -411,7 +412,7 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
         </div>
 
         {/* Live Summary & 1-Click CSV Export Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 bg-[#0C0816]/75 px-5 py-2.5 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 bg-[#120E0B]/85 px-5 py-2.5 sm:px-6">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#DED2BE]">
             <span>
               筛选命中{' '}
@@ -497,7 +498,7 @@ export const BillExplorerSheet: React.FC<BillExplorerSheetProps> = ({
                 return (
                   <div
                     key={r.id}
-                    className="py-3 first:pt-1.5 last:pb-2"
+                    className="bill-row-cv py-3 first:pt-1.5 last:pb-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">

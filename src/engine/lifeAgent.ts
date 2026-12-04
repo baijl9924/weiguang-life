@@ -57,6 +57,28 @@ export interface AgentMutationCallbacks {
   onDownloadCleanCsv?: () => void;
 }
 
+export interface AgentBudgetCardData {
+  fixedMonthly: number;
+  flexibleMonthly: number;
+  subMonthly: number;
+  lateMonthly: number;
+  suggestedWeeklyCap: number;
+  selfCareGoal: string;
+  initialTrimPct: number;
+}
+
+export interface AgentActionCards {
+  subscriptions?: {
+    items: RecurringSubscription[];
+    totalAnnual: number;
+  };
+  duplicates?: {
+    items: DuplicateChargeAlert[];
+    extraAmount: number;
+  };
+  budget?: AgentBudgetCardData;
+}
+
 export interface AgentReply {
   id: string;
   role: 'agent';
@@ -64,6 +86,7 @@ export interface AgentReply {
   answer: string;
   metrics?: AgentEvidenceMetric[];
   inlineChart?: AgentInlineChart;
+  actionCards?: AgentActionCards;
   executedMutations?: string[];
   actions?: AgentAction[];
   usedLlm?: boolean;
@@ -255,7 +278,7 @@ export function buildAnnualMarkdownReport(
     `- **月均弹性空间**：约 ¥${bp.flexibleMonthly.toLocaleString()}/月（餐饮吃喝、咖啡饮品与可选悦己）`,
     `- **下月建议每周自由预算**：**¥${bp.suggestedWeeklyCap.toLocaleString()}/周**（不用天天记碎账，按周看一眼就稳）`,
     `- **无痛可释放空间**：约 ¥${bp.reclaimableMonthly.toLocaleString()}/月（全年可多留出约 ¥${(bp.reclaimableMonthly * 12).toLocaleString()}）`,
-    `- **温柔回流方向**：把日常不知不觉流走的小耗损收回来，认真留给「${bp.selfCareGoal}」——省钱不是委屈自己，而是更从容地照顾好自己。`,
+    `- **温柔回流方向**：${bp.selfCareGoal}`,
     '',
     '## 六、月度支出趋势',
     ...p.monthlyTotals.map((m) => `- ${m.month}：¥${m.total.toLocaleString()}（${m.count} 笔）`),
@@ -498,12 +521,11 @@ function toolSimulateSavingsPlan(analysis: LifeAnalysis, targetMonthlySave?: num
   }
 
   const wishReward =
-    bp.selfCareGoal ||
-    (achievableAnnual >= 4000
-      ? '一趟不赶时间的跨城深度游或升级心仪已久的设备'
+    achievableAnnual >= 4000
+      ? '一趟不赶时间的跨城深度游'
       : achievableAnnual >= 1800
-        ? '一台舒服的降噪耳机或一次海边长周末'
-        : '全年当季鲜花与精品咖啡自由');
+        ? '一趟看海长周末或降噪耳机'
+        : '全年当季鲜花与咖啡自由';
 
   return {
     hasUserTarget,
@@ -599,24 +621,24 @@ export function buildProactiveSceneBrief(
   // Scene 0: 启封 (Cover Dual-Hero)
   if (sceneIndex === 0) {
     return {
-      badge: '智能体就绪 · 全账单与双向工具联动',
+      badge: '当前账单已就绪 · 可查账与止损',
       toolTrace: [
-        `解析 ${records.length} 笔本地流水（${analysis.spanDays} 天）`,
-        `核验总支出 ¥${p.totalSpend.toLocaleString()} · 留白 ${analysis.totalQuietDays} 天 · 续费 ${analysis.subscriptions.length} 项${dups.length > 0 ? ` · 疑似重复 ${dups.length} 组` : ''}`,
+        `核对 ${records.length} 笔本地流水（跨越 ${analysis.spanDays} 天）`,
+        `全年实花 ¥${p.totalSpend.toLocaleString()} · 留白 ${analysis.totalQuietDays} 天 · 续费 ${analysis.subscriptions.length} 项${dups.length > 0 ? ` · 疑似重复 ${dups.length} 组` : ''}`,
       ],
-      headline: `你的 ${analysis.dateEnd.slice(0, 4)} 账单已装入本地隐私沙盒`,
-      detail: `既可以慢下来回味这一年被好好接住的瞬间，也能随时让我查任意明细、轻核重复扣款、算下月每周自由预算，把隐形耗损留给真正爱自己的地方。`,
+      headline: `${analysis.dateEnd.slice(0, 4)} 这本账已经读完，想先看哪一块？`,
+      detail: `既可以慢慢翻看这一年认真生活的 8 幕胶片，也能直接让我帮你揪出悄悄扣费、核对疑似扣重、算出下个月每周花多少最从容。`,
       metrics: [
         { label: '全年总支出', value: `¥${p.totalSpend.toLocaleString()}`, highlight: true },
         { label: '零消费留白', value: `${analysis.totalQuietDays} 天` },
-        { label: '待查续费', value: `${analysis.subscriptions.length} 项` },
+        { label: '持续扣费', value: `${analysis.subscriptions.length} 项` },
       ],
       actions: [
         {
           id: 'act-combo',
-          label: '一键深度体检与查重',
+          label: '帮我查花哪了和悄悄扣费',
           kind: 'ask-followup',
-          followupPrompt: '体检大额异常 + 查重复扣款 + 全选续费',
+          followupPrompt: '钱都花哪了？顺便看看有没有悄悄扣费和扣重的',
         },
         { id: 'act-explorer-0', label: '全账单查账台', kind: 'open-explorer' },
         { id: 'act-import', label: '导入真账单', kind: 'open-import' },
@@ -630,8 +652,8 @@ export function buildProactiveSceneBrief(
     return {
       badge: '四季节奏与月度波动',
       toolTrace: [
-        '调用 analyzeMonthlyTrend() 计算各月真实支出曲线',
-        `峰值月：${trend.peakSpendMonth?.label || '--'}（¥${trend.peakSpendMonth?.total.toLocaleString() || 0}）`,
+        '按月梳理全年真实支出波动',
+        `最高月份：${trend.peakSpendMonth?.label || '--'}（¥${trend.peakSpendMonth?.total.toLocaleString() || 0}）`,
       ],
       headline: `${trend.peakSpendMonth?.label || '本季'} 是这一年开销最高的月份`,
       detail: trend.peakSpendMonth
@@ -645,7 +667,7 @@ export function buildProactiveSceneBrief(
       actions: [
         {
           id: 'act-trend',
-          label: '画月度柱状图',
+          label: '看 12 个月支出柱图',
           kind: 'ask-followup',
           followupPrompt: '画出我的月度支出趋势并查大额消费',
         },
@@ -669,12 +691,12 @@ export function buildProactiveSceneBrief(
     const diningBucket = p.categoryBreakdown.find((c) => c.name === '餐饮吃喝');
     const diningTotal = diningBucket ? diningBucket.total : toolQuerySpendByTopic(records, '餐饮美食').total;
     return {
-      badge: '偏爱老店 · 深夜独白关怀',
+      badge: '偏爱老店 · 深夜关怀',
       toolTrace: [
-        '调用 detectFavoritePlace() 剔除水电/通勤/平台噪音',
+        '已滤除水电、通勤与平台杂项，锁定最常光顾的老店',
         ln.count > 0
-          ? `调用 analyzeLateNightTrigger() → 最晚 ${ln.latestOrder?.time || '--'}，高频晚归在「${ln.peakWeekday}」`
-          : '调用 analyzeLateNightTrigger() → 全年作息规律清爽',
+          ? `统计 22:00 后下单记录：最晚 ${ln.latestOrder?.time || '--'}，常晚归在${ln.peakWeekday}`
+          : '统计 22:00 后下单记录：全年作息规律清爽',
       ],
       headline:
         fav && ln.count > 0
@@ -1000,6 +1022,7 @@ export async function runLifeAgentQuery(
   const metrics: AgentEvidenceMetric[] = [];
   const actions: AgentAction[] = [];
   const executedMutations: string[] = [];
+  const actionCards: AgentActionCards = {};
   let inlineChart: AgentInlineChart | undefined;
   let effectiveMarkedSubs: Record<string, boolean> = { ...markedSubs };
 
@@ -1060,8 +1083,23 @@ export async function runLifeAgentQuery(
             }
             return { name: t.name, args: restoredArgs };
           });
+          const TOOL_LABEL_MAP: Record<string, string> = {
+            audit_duplicates: '同日重复扣款核查',
+            analyze_monthly_trend: '12 个月支出曲线',
+            detect_anomalies: '大额与消费结构盘点',
+            audit_subscriptions: '持续自动续费盘点',
+            simulate_savings: '每周自由预算测算',
+            analyze_late_night: '深夜下单节律查看',
+            query_topic: '专项消费检索',
+            open_explorer: '打开查账台',
+            export_csv: '导出合并账单',
+            export_md: '导出复盘文档',
+            batch_mark_subs: '批量加入止损清单',
+            set_poster_finish: '切换终幕海报质感',
+            select_film_title: '更换年度片名',
+          };
           toolTrace.push(
-            `✓ LLM Function-Calling 规划器选中工具：[${plannedTools.map((t) => t.name).join(', ')}]`
+            `已理解你的问题，并行调度：${plannedTools.map((t) => TOOL_LABEL_MAP[t.name] || t.name).join('、')}`
           );
         }
       }
@@ -1099,7 +1137,7 @@ export async function runLifeAgentQuery(
 
   const wantsDuplicates = useLlmPlan
     ? hasPlanned('audit_duplicates')
-    : /(重复扣款|扣重|重复扣|双倍扣|漏退款|同日重复|查重)/.test(q);
+    : /(重复扣款|扣重|重复扣|双倍扣|漏退款|同日重复|查重|多扣)/.test(q);
 
   const wantsOpenExplorer =
     !negOpenExplorer &&
@@ -1122,7 +1160,7 @@ export async function runLifeAgentQuery(
 
   const wantsAnomalies = useLlmPlan
     ? hasPlanned('detect_anomalies')
-    : /(最贵|大额|异常|花在哪|消费结构|占比|前几|最大一笔|大头)/.test(q);
+    : /(最贵|大额|异常|花哪|花在哪|消费结构|占比|前几|最大一笔|大头)/.test(q);
 
   const wantsMonthly = useLlmPlan
     ? hasPlanned('analyze_monthly_trend')
@@ -1132,11 +1170,11 @@ export async function runLifeAgentQuery(
     !negMarkSubs &&
     (useLlmPlan
       ? hasPlanned('audit_subscriptions')
-      : /(日历|提醒|ics|续费|订阅|会员|包月|退订|取消订阅|关闭续费)/.test(q));
+      : /(日历|提醒|ics|续费|订阅|会员|包月|退订|取消订阅|关闭续费|悄悄扣|自动扣|隐形扣)/.test(q));
 
   const wantsSavings = useLlmPlan
     ? hasPlanned('simulate_savings')
-    : /(省钱|省下|攒钱|预算|周预算|每周自由|刚性|弹性|规划|下个月|下月|目标|少花)/.test(q);
+    : /(省钱|省下|攒钱|预算|周预算|每周.*留多少|花多少合适|每周自由|刚性|弹性|规划|下个月|下月|目标|少花)/.test(q);
 
   const wantsNight = useLlmPlan
     ? hasPlanned('analyze_late_night')
@@ -1144,14 +1182,14 @@ export async function runLifeAgentQuery(
 
   const wantsTopic = useLlmPlan
     ? hasPlanned('query_topic')
-    : /(咖啡|奶茶|拿铁|冰咖|饮品|豆浆|喝咖啡|喝奶茶|吃喝|餐饮|吃饭|外卖|美食|火锅|出行|交通|地铁|通勤|旅游|旅行|电影|演出|书店|鲜花|买花|花店|绿植|悦己|购物|迪士尼|山姆)/.test(
+    : /(咖啡|奶茶|拿铁|冰咖|饮品|豆浆|喝咖啡|喝奶茶|吃喝|餐饮|吃饭|外卖|美食|火锅|出行|交通|地铁|通勤|旅游|旅行|电影|演出|书店|鲜花|买花|花店|绿植|悦己|购物|迪士尼|山姆|最常去)/.test(
         q
       );
 
   const anyNegated =
     negMarkSubs || negPoster || negFilmTitle || negExportCsv || negExportMd || negOpenExplorer || negQuietEdit || negQuickLog || plannerNegated;
   if (anyNegated) {
-    toolTrace.push('✓ 否定意图保护：检测到子句级否定表达，已阻止被否定的状态/导出操作');
+    toolTrace.push('检测到否定表达，已跳过被排除的改动与导出');
     answerParts.push('明白，已按你的要求跳过被否定的操作，不会误改你的报告或触发下载。');
   }
 
@@ -1166,13 +1204,17 @@ export async function runLifeAgentQuery(
     });
     effectiveMarkedSubs = nextMarks;
     const totalSave = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
-    toolTrace.push(`✓ 执行 mutateReportState.batchMarkSubs(${allIds.length} 项) → 同步更新第 7 幕省心台`);
-    executedMutations.push(`已替你勾选全部 ${allIds.length} 项待松绑续费（年省 ¥${totalSave}）`);
+    toolTrace.push(`批量将 ${allIds.length} 项持续扣费加入止损清单，并同步第 7 幕省心台`);
+    executedMutations.push(`已将全部 ${allIds.length} 项持续扣费加入止损清单（年省 ¥${totalSave}）`);
     answerParts.push(
-      `已直接替你把「第 7 幕 · 省心台」里的全部 ${allIds.length} 项自动续费勾选为「已记松绑」（合计年省 ¥${totalSave}），点下方按钮即可立刻导出扣费前 2 天早 9 点提醒日历 .ics。`
+      `已经替你把全部 ${allIds.length} 项自动续费加入止损清单（一年约省 ¥${totalSave}）。下方清单里可以随时取消某一项，也可以直接导出扣费前 2 天的日历提醒。`
     );
-    metrics.push({ label: '已勾松绑', value: `¥${totalSave}/年`, highlight: true });
-    actions.push({ id: 'act-ics-m', label: '立即下载提醒日历 .ics', kind: 'download-ics' });
+    actionCards.subscriptions = {
+      items: analysis.subscriptions,
+      totalAnnual: totalSave,
+    };
+    metrics.push({ label: '已选止损', value: `¥${totalSave}/年`, highlight: true });
+    actions.push({ id: 'act-ics-m', label: '导出提醒日历 .ics', kind: 'download-ics' });
   }
 
   if (quietEditMatch) {
@@ -1183,12 +1225,10 @@ export async function runLifeAgentQuery(
     const fullDate = `${yearStr}-${mm}-${dd}`;
     mutations.onSaveQuietNote(fullDate, noteText);
     mutations.onJumpScene(5);
-    toolTrace.push(
-      `✓ 执行 mutateReportState.saveQuietNote("${fullDate}", "${noteText}") → 同步改写第 6 幕留白日历与终幕海报`
-    );
-    executedMutations.push(`已将 ${mm}.${dd} 留白日改写并同步至终幕海报`);
+    toolTrace.push(`将 ${fullDate} 留白手记更新为「${noteText}」并同步终幕海报`);
+    executedMutations.push(`已把 ${mm}.${dd} 留白日改写并同步至终幕海报`);
     answerParts.push(
-      `已把 ${mm}.${dd} 这天的留白日历改写为「${noteText}」，并为你切到第 6 幕留白日历确认，终幕 9:16 海报也已实时同步。`
+      `已把 ${mm}.${dd} 这天的留白日历改写成「${noteText}」，并切到第 6 幕留白日历给你核对，终幕 9:16 海报也已实时同步。`
     );
     metrics.push({ label: '已同步日期', value: `${mm}.${dd}`, highlight: true });
   }
@@ -1211,12 +1251,10 @@ export async function runLifeAgentQuery(
     mutations.onSetPosterFinish(targetFinish);
     mutations.onRevealFinale();
     mutations.onJumpScene(7);
-    toolTrace.push(
-      `✓ 执行 mutateReportState.setPosterFinish("${targetFinish}") → 翻开第 8 幕终幕并切换材质`
-    );
-    executedMutations.push(`终幕海报已切换为「${labelMap[targetFinish]}」版`);
+    toolTrace.push(`翻开第 8 幕终幕并切换为「${labelMap[targetFinish]}」纸面质感`);
+    executedMutations.push(`终幕海报已切到「${labelMap[targetFinish]}」版`);
     answerParts.push(
-      `已直接为你翻开第 8 幕终幕海报并切换成「${labelMap[targetFinish]}」典藏质感，你可以晃动鼠标看 3D 光泽或直接点击保存 9:16 高清图。`
+      `已经翻开第 8 幕终幕海报，并换成了「${labelMap[targetFinish]}」质感，现在就可以直接保存 9:16 纪念图。`
     );
   }
 
@@ -1235,29 +1273,27 @@ export async function runLifeAgentQuery(
     mutations.onSelectFilmTitle(nextTitle);
     mutations.onRevealFinale();
     mutations.onJumpScene(7);
-    toolTrace.push(
-      `✓ 执行 mutateReportState.selectFilmTitle("${nextTitle}") → 同步更新第 8 幕终幕片名`
-    );
-    executedMutations.push(`年度终幕片名已切换为 ${nextTitle}`);
+    toolTrace.push(`将第 8 幕终幕年度片名更新为 ${nextTitle}`);
+    executedMutations.push(`年度终幕片名已更新为 ${nextTitle}`);
     answerParts.push(
-      `已替你把第 8 幕终幕海报的年度片名切换为 ${nextTitle}，你可以直接保存高清 9:16 纪念图或继续再换一版。`
+      `已把终幕海报的年度片名换成 ${nextTitle}，可以直接保存高清 9:16 纪念图，或者继续再换一版。`
     );
   }
 
   if (wantsQuickLog && wantsQuickLog[1]) {
     const payload = wantsQuickLog[1].trim();
     mutations.onQuickAddSentence(payload);
-    toolTrace.push(`✓ 执行 mutateReportState.quickAdd("${payload}") → 实时追加至本地账本`);
+    toolTrace.push(`随手补记「${payload}」写入本地账本`);
     executedMutations.push(`已记入账本：${payload}`);
-    answerParts.push(`已帮你记进本地慢账本：「${payload}」，全年统计与终幕海报已实时更新。`);
+    answerParts.push(`已经记进本地慢账本：「${payload}」，全年统计和终幕海报都已实时更新。`);
   }
 
   if (wantsExportCsv) {
     mutations.onDownloadCleanCsv?.();
-    toolTrace.push('✓ 执行 exportActionArtifacts.downloadCleanCsv() → 导出 UTF-8 BOM 清洗合并账单 .csv');
-    executedMutations.push('已触发下载合并清洗后的全账单 .csv');
+    toolTrace.push('生成带 UTF-8 BOM 编码的合并清洗账单 .csv 并触发下载');
+    executedMutations.push('已开始下载合并清洗账单 .csv');
     answerParts.push(
-      '已为你开始下载合并去重后的清洗账单 `.csv`（含 UTF-8 BOM 编码，用 Excel / Numbers / WPS 打开中文完全不乱码，已保留规范商户、渠道和消费分类）。'
+      '已开始下载合并去重后的清洗账单 `.csv`（含 UTF-8 BOM，用 Excel / Numbers / WPS 打开不乱码，保留规范商户、渠道与分类）。'
     );
     actions.push({ id: 'open-exp-csv', label: '在查账台筛选后导出', kind: 'open-explorer' });
   }
@@ -1284,16 +1320,14 @@ export async function runLifeAgentQuery(
     ]
       .filter(Boolean)
       .join(' · ');
-    toolTrace.push(
-      `✓ 执行 uiBridge.openBillExplorer(${filterSummary || '全部流水'}) → 打开全账单合并查账台`
-    );
+    toolTrace.push(`打开全账单查账台并套用条件：${filterSummary || '全部流水'}`);
     executedMutations.push(
       filterSummary ? `已打开全账单查账台（${filterSummary}）` : `已打开全账单合并查账台（共 ${records.length} 笔）`
     );
     answerParts.push(
       filterSummary
-        ? `已为你打开「全账单合并查账台」并自动筛好【${filterSummary}】，支持即时搜索、按月/渠道切换，还能一键导出当前筛选清单 .csv。`
-        : `已为你打开「全账单合并查账台」，全部 ${records.length} 笔本地流水都能即时搜索、按金额或时间排序，并支持一键导出清洗合并 .csv。`
+        ? `已打开「全账单合并查账台」并筛好【${filterSummary}】，支持即时搜索与导出当前筛选清单 .csv。`
+        : `已打开「全账单合并查账台」，全部 ${records.length} 笔本地流水都能随时检索、排序与导出 .csv。`
     );
     actions.push({
       id: 'reopen-exp',
@@ -1306,45 +1340,29 @@ export async function runLifeAgentQuery(
   // --- 2. COMPOSABLE ANALYTICAL READ TOOLS ---
   if (wantsDuplicates) {
     const { alerts, extraAmount } = toolAuditDuplicateCharges(analysis);
-    toolTrace.push(
-      `✓ 调用 detectDuplicateCharges() → 扫描 ${records.length} 笔流水，留意到 ${alerts.length} 组同日近距同额扣款`
-    );
+    toolTrace.push(`逐笔扫描 ${records.length} 笔本地流水，发现 ${alerts.length} 组同日近距同额扣款`);
     if (alerts.length > 0) {
-      const dupLines = alerts
-        .slice(0, 4)
-        .map(
-          (d) =>
-            `• ${d.date.slice(5)}「${d.merchant}」¥${d.amount.toFixed(2)} × ${d.count} 次（${d.times.join('、')}，间隔约 ${d.gapMinutes} 分钟）`
-        )
-        .join('\n');
+      actionCards.duplicates = { items: alerts, extraAmount };
       answerParts.push(
-        `【同日重复扣款轻核查】在本地账单里留意到 ${alerts.length} 组同日同商户同金额的近距扣款（合计约 ¥${extraAmount.toFixed(2)}），别着急，很多时候是两次下单或已经原路退回，建议顺手核对一眼：\n${dupLines}\n点下方按钮可直接在全账单查账台定位这几笔明细。`
+        `留意到 ${alerts.length} 组同日同商户同金额的近距扣款（多出约 ¥${extraAmount.toFixed(2)}），点下方核对卡即可直达原明细。`
       );
-      metrics.push({ label: '疑似重复', value: `${alerts.length} 组`, highlight: metrics.length === 0 });
-      actions.push({
-        id: 'exp-dup-1',
-        label: `查账台核对「${alerts[0].merchant.slice(0, 8)}」`,
-        kind: 'open-explorer',
-        explorerFilter: { query: alerts[0].merchant, sort: 'date-desc' },
-      });
+      metrics.push({ label: '疑似重扣', value: `${alerts.length} 组`, highlight: metrics.length === 0 });
     } else {
       answerParts.push(
-        `【同日重复扣款轻核查】已逐笔核对全部 ${records.length} 笔本地流水，没有发现同日同商户短时间内的疑似重复扣款，账面很清爽放心。`
+        `核对完全部 ${records.length} 笔本地流水，没有发现同日同商户短时间内的疑似重复扣款。`
       );
-      metrics.push({ label: '重复扣款', value: '0 组' });
+      metrics.push({ label: '疑似重扣', value: '0 组' });
     }
   }
 
   if (wantsAnomalies) {
     const { topExpenses, categoryBreakdown, chart } = toolDetectAnomaliesAndCategories(analysis);
-    toolTrace.push(
-      `✓ 调用 detectAnomaliesAndCategories() → 锁定 Top ${topExpenses.length} 大额支出与 ${categoryBreakdown.length} 大消费板块`
-    );
+    toolTrace.push(`统计 ${categoryBreakdown.length} 大消费板块，并定位最高的 ${topExpenses.length} 笔单次支出`);
     const topStr = topExpenses
       .map((e, i) => `${i + 1}. ${e.date.slice(5)}「${e.merchant}」¥${e.amount.toFixed(0)}`)
       .join('；');
     answerParts.push(
-      `【大额与结构体检】全年总支出 ¥${analysis.practical.totalSpend.toLocaleString()}，最大头落在「${categoryBreakdown[0]?.name || '餐饮'}」（占 ${categoryBreakdown[0]?.pct || 0}%）。最舍得投入的 3 笔单次消费：${topStr}。`
+      `全年共支出 ¥${analysis.practical.totalSpend.toLocaleString()}，大头在「${categoryBreakdown[0]?.name || '餐饮'}」（占 ${categoryBreakdown[0]?.pct || 0}%）；单笔最高 3 笔：${topStr}。`
     );
     metrics.push({
       label: '最大单笔',
@@ -1355,7 +1373,7 @@ export async function runLifeAgentQuery(
     if (!actions.some((a) => a.kind === 'open-explorer')) {
       actions.push({
         id: 'exp-top',
-        label: '查账台按金额排序看大额',
+        label: '查账台按金额排大额',
         kind: 'open-explorer',
         explorerFilter: { sort: 'amount-desc' },
       });
@@ -1365,7 +1383,7 @@ export async function runLifeAgentQuery(
   if (wantsMonthly) {
     const trend = toolAnalyzeMonthlyTrend(analysis);
     toolTrace.push(
-      `✓ 调用 analyzeMonthlyTrend() → 月均 ¥${trend.avgMonthly.toLocaleString()}，峰值 ${trend.peakSpendMonth?.label || '--'}（¥${trend.peakSpendMonth?.total.toLocaleString() || 0}）`
+      `汇总 12 个月支出：月均 ¥${trend.avgMonthly.toLocaleString()}，最高在 ${trend.peakSpendMonth?.label || '--'}`
     );
     answerParts.push(
       trend.peakSpendMonth
@@ -1385,21 +1403,16 @@ export async function runLifeAgentQuery(
   if (wantsSubs && !wantsMarkSubs) {
     const subs = analysis.subscriptions;
     const totalAnnual = subs.reduce((s, x) => s + x.annualEstimate, 0);
-    toolTrace.push(`✓ 调用 auditSubscriptions() → 检出 ${subs.length} 项连续月扣（年计 ¥${totalAnnual}）`);
+    toolTrace.push(`盘点连续多月周期扣款，找出 ${subs.length} 项持续续费（年计 ¥${totalAnnual}）`);
     if (subs.length > 0) {
-      const listStr = subs
-        .map(
-          (s) =>
-            `• ${s.name}：¥${s.avgAmount.toFixed(0)}/月（年 ¥${s.annualEstimate}，下次约 ${s.nextEstimatedDate}）`
-        )
-        .join('\n');
+      actionCards.subscriptions = { items: subs, totalAnnual };
       answerParts.push(
-        `【自动续费审计】发现 ${subs.length} 项持续月扣，一年累计约 ¥${totalAnnual}：\n${listStr}\n关闭路径：微信「我 → 服务 → 钱包 → 支付设置 → 自动续费」；支付宝「我的 → 设置 → 支付设置 → 免密支付/自动扣款」。`
+        `揪出 ${subs.length} 项连续包月扣费（年计 ¥${totalAnnual}），直接在下方勾选打算关掉的项目即可同步省心台。`
       );
       metrics.push({ label: '续费年计', value: `¥${totalAnnual}`, highlight: metrics.length === 0 });
       actions.push({ id: 'dl-ics-r', label: '导出提醒日历 .ics', kind: 'download-ics' });
     } else {
-      answerParts.push('【自动续费审计】没有发现连续数月自动扣款的隐形会员，非常省心。');
+      answerParts.push('没有发现连续多月自动扣款的隐形会员，账单很清爽。');
     }
   }
 
@@ -1414,37 +1427,37 @@ export async function runLifeAgentQuery(
     const target = plannedSave ?? (amtMatch ? Number(amtMatch[1]) : undefined);
     const sim = toolSimulateSavingsPlan(analysis, target);
     const bp = sim.budgetPlan;
+    const effectiveMonths = Math.max(1, analysis.spanDays / 30.4375);
+    const subMonthly = Math.round(analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0) / 12);
+    const lateMonthlyActual = Math.round(analysis.lateNight.totalAmount / effectiveMonths);
+    actionCards.budget = {
+      fixedMonthly: bp.fixedMonthly,
+      flexibleMonthly: bp.flexibleMonthly,
+      subMonthly,
+      lateMonthly: lateMonthlyActual >= 20 ? Math.round(lateMonthlyActual * 0.4) : 0,
+      suggestedWeeklyCap: bp.suggestedWeeklyCap,
+      selfCareGoal: sim.wishReward,
+      initialTrimPct: 15,
+    };
     toolTrace.push(
-      `✓ 调用 computeWeeklyBudgetAndSavings(月均 ¥${sim.avgMonthlySpend}) → 周自由预算 ¥${bp.suggestedWeeklyCap}，无痛月省 ¥${sim.achievableMonthly}`
+      `拆分刚性与弹性花销，测算每周自由预算 ¥${bp.suggestedWeeklyCap} 与无痛月省 ¥${sim.achievableMonthly}`
     );
-    const budgetIntro = `【每周自由预算】按你真实账单拆算，月均刚性基线约 ¥${bp.fixedMonthly.toLocaleString()}、弹性吃喝与悦己约 ¥${bp.flexibleMonthly.toLocaleString()}。下个月不用天天记碎账，把每周自由花销稳在 ¥${bp.suggestedWeeklyCap}/周 就很从容。`;
-    const planIntro = !sim.hasUserTarget
-      ? `【无痛省钱方案】配合下面几步温和微调，每月能轻松留回 ¥${sim.achievableMonthly}（占月开销 ${sim.savePct}%，完全不委屈生活品质）：`
+    const budgetIntro = !sim.hasUserTarget
+      ? `按真实账单拆开看，每月固定底线约 ¥${bp.fixedMonthly.toLocaleString()}、弹性吃喝与悦己约 ¥${bp.flexibleMonthly.toLocaleString()}。下个月不用天天记碎账，直接在下方切换「宽松 / 平衡 / 积极」三档微调每周自由额度：`
       : sim.goalMet
-        ? `【无痛省钱方案】按你月均 ¥${sim.avgMonthlySpend.toLocaleString()} 的真实账单，想下个月省下 ¥${sim.target} 完全可行：`
-        : `【无痛省钱方案】你当前月均开销约 ¥${sim.avgMonthlySpend.toLocaleString()}，硬省 ¥${sim.target} 会太委屈自己；最舒服的无痛节奏是每月先留回 ¥${sim.achievableMonthly}（占 ${sim.savePct}%）：`;
-    answerParts.push(
-      `${budgetIntro}\n\n${planIntro}\n${sim.steps.join('\n')}\n全年大约能多攒出 ¥${sim.achievableAnnual.toLocaleString()}——优化开销不是苛待自己，而是把钱温柔地留给「${sim.wishReward}」。`
-    );
-    metrics.push({ label: '每周自由预算', value: `¥${bp.suggestedWeeklyCap}`, highlight: true });
-    metrics.push({ label: '无痛月省', value: `¥${sim.achievableMonthly}` });
-    metrics.push({ label: '全年可攒', value: `¥${sim.achievableAnnual.toLocaleString()}` });
-    actions.push({
-      id: 'copy-plan',
-      label: '复制预算与省钱方案',
-      kind: 'copy-text',
-      copyPayload: `【微光智能体 · 每周预算与无痛省钱方案】\n建议下月每周自由预算：¥${bp.suggestedWeeklyCap}/周（刚性 ¥${bp.fixedMonthly} / 弹性 ¥${bp.flexibleMonthly}）\n${sim.steps.join('\n')}\n预计月省 ¥${sim.achievableMonthly} / 年省 ¥${sim.achievableAnnual}，留给「${sim.wishReward}」`,
-    });
-    actions.push({ id: 'jmp-opt', label: '看第 7 幕省心台', kind: 'jump-scene', sceneIndex: 6 });
+        ? `按月均 ¥${sim.avgMonthlySpend.toLocaleString()} 测算，下个月省下 ¥${sim.target} 可行，下方卡片可直接微调三档力度：`
+        : `目前月均支出约 ¥${sim.avgMonthlySpend.toLocaleString()}，硬省 ¥${sim.target} 会太紧；建议先从无痛节奏（月省 ¥${sim.achievableMonthly}，占 ${sim.savePct}%）开始，下方可随时调档：`;
+    answerParts.push(budgetIntro);
+    actions.push({ id: 'jmp-opt', label: '去第 7 幕省心台', kind: 'jump-scene', sceneIndex: 6 });
   }
 
   if (wantsNight) {
     const ln = analysis.lateNight;
-    toolTrace.push(`✓ 调用 analyzeLateNightTrigger() → 共 ${ln.count} 次深夜亮灯，峰值在${ln.peakWeekday}`);
+    toolTrace.push(`统计 22:00 后深夜账单：共 ${ln.count} 笔，高峰在${ln.peakWeekday}`);
     answerParts.push(
       ln.count > 0
-        ? `【深夜作息诊断】全年共 ${ln.count} 笔深夜消费（¥${Math.round(ln.totalAmount)}）。单次最晚停在 ${ln.latestOrder?.date.slice(5)} ${ln.latestOrder?.time}，但高频晚归集中在「${ln.peakWeekday}」。建议每周${ln.peakWeekday.slice(1)} 21:00 给自己设个温柔收工提醒，家里常备热汤或牛奶，护胃也少花冤枉钱。`
-        : '【深夜作息诊断】全年几乎没有十点后的疲惫消费，作息非常健康安稳。'
+        ? `【深夜作息诊断】全年共 ${ln.count} 笔深夜消费（¥${Math.round(ln.totalAmount)}）。单次最晚停在 ${ln.latestOrder?.date.slice(5)} ${ln.latestOrder?.time}，高频晚归集中在「${ln.peakWeekday}」。建议每周${ln.peakWeekday.slice(1)} 21:00 给自己留个收工缓冲，家里备点热汤或牛奶，护胃也少花冤枉钱。`
+        : '【深夜作息诊断】全年几乎没有十点后的疲惫消费，作息非常安稳。'
     );
     actions.push({ id: 'jmp-night', label: '看第 3 幕深夜独白', kind: 'jump-scene', sceneIndex: 2 });
   }
@@ -1455,19 +1468,23 @@ export async function runLifeAgentQuery(
       : '';
     const results = toolQuerySpendByTopics(records, plannedTopic || q);
     for (const res of results) {
-      toolTrace.push(
-        `✓ 调用 querySpendByTopic("${res.label}") → 命中 ${res.count} 笔，累计 ¥${res.total.toLocaleString()}`
-      );
+      toolTrace.push(`检索「${res.label}」专项记录：命中 ${res.count} 笔，合计 ¥${res.total.toLocaleString()}`);
       answerParts.push(
         res.count > 0
-          ? `【${res.label}专项】全年共 ${res.count} 笔，累计 ¥${res.total.toLocaleString()}（均价 ¥${res.avg}）。最常花在：${res.topShops.join(' · ')}。`
-          : `【${res.label}专项】本地账单里暂未查到相关消费，说明在这项上非常克制。`
+          ? `【${res.label}专项】全年共 ${res.count} 笔，累计 ¥${res.total.toLocaleString()}（均价 ¥${res.avg}）。去得最多的几家：${res.topShops.join(' · ')}。`
+          : `【${res.label}专项】本地账单里暂未查到相关消费，这项上非常克制。`
       );
       metrics.push({
         label: res.shortLabel,
         value: `¥${res.total.toLocaleString()}`,
         highlight: metrics.length === 0,
       });
+    }
+    if (/最常去|老店|偏爱/.test(q) && analysis.favoritePlace) {
+      const fav = analysis.favoritePlace;
+      answerParts.push(
+        `【最常推门的老店】全年反复去了 ${fav.visitCount} 次的是「${fav.name}」（累计 ¥${fav.totalAmount}，约每 ${fav.avgEveryDays} 天一次，最常点「${fav.topItem}」）。`
+      );
     }
     if (results[0] && results[0].count > 0 && !actions.some((a) => a.kind === 'open-explorer')) {
       const firstTopic = results[0];
@@ -1493,8 +1510,8 @@ export async function runLifeAgentQuery(
   if (wantsExportMd) {
     // Use effectiveMarkedSubs so compound "全选续费 + 导出 .md" reflects the fresh marks in the SAME turn!
     triggerMarkdownReportDownload(analysis, effectiveMarkedSubs);
-    toolTrace.push('✓ 执行 exportActionArtifacts.downloadMarkdown() → 已生成完整年度复盘 .md');
-    executedMutations.push('已自动开始下载《年度生活财务复盘.md》');
+    toolTrace.push('打包完整年度生活与财务复盘 .md 并触发下载');
+    executedMutations.push('已开始下载《年度生活财务复盘.md》');
     answerParts.push(
       '已为你打包生成完整的《年度生活与财务复盘.md》（含月度明细、大额消费、最新续费清单、重复扣款核查与下月每周自由预算建议），可直接导入 Notion / 备忘录。'
     );
@@ -1503,7 +1520,7 @@ export async function runLifeAgentQuery(
   // Fallback for open-ended free-text entity/merchant search if no specialized tool fired
   if (answerParts.length === 0) {
     const res = toolQuerySpendByTopic(records, q);
-    toolTrace.push(`✓ 调用 querySpendByTopic("${res.label}") → 检索 ${records.length} 笔本地流水`);
+    toolTrace.push(`在 ${records.length} 笔本地流水里检索「${res.label}」`);
     if (res.count > 0) {
       answerParts.push(
         `帮你查到了关于「${res.label}」的记录：全年共 ${res.count} 笔，累计 ¥${res.total.toLocaleString()}（均价 ¥${res.avg}），主要去处：${res.topShops.join(' · ')}。`
@@ -1519,7 +1536,7 @@ export async function runLifeAgentQuery(
     } else {
       const trend = toolAnalyzeMonthlyTrend(analysis);
       answerParts.push(
-        `本地账单里没有直接匹配「${res.label}」的商户记录。不过我可以立刻帮你：打开「全账单查账台」、查「重复扣款」、算「下月每周自由预算」、查「咖啡和吃喝分别花了多少」、导出「合并账单 .csv」，或直接说「帮我全选续费」「换个年度片名」让我替你操作报告。`
+        `本地账单里没有匹配「${res.label}」的商户记录。你可以换个店名，或者直接让我查「悄悄扣费和扣重」「下月每周花多少合适」「咖啡和吃喝花了多少」，也可以点下方打开全账单查账台。`
       );
       inlineChart = trend.chart;
       actions.push({ id: 'exp-all-fb', label: '打开全账单查账台', kind: 'open-explorer' });
@@ -1528,14 +1545,14 @@ export async function runLifeAgentQuery(
 
   // Always offer .md export on rich multi-tool checkups
   if (toolTrace.length >= 2 && !actions.some((a) => a.kind === 'download-md')) {
-    actions.push({ id: 'dl-md-auto', label: '导出完整复盘 .md', kind: 'download-md' });
+    actions.push({ id: 'dl-md-auto', label: '导出年度复盘 .md', kind: 'download-md' });
   }
   if (
     analysis.subscriptions.length > 0 &&
     !actions.some((a) => a.kind === 'download-ics') &&
     (wantsSavings || wantsAnomalies)
   ) {
-    actions.push({ id: 'dl-ics-extra', label: '导出续费提醒 .ics', kind: 'download-ics' });
+    actions.push({ id: 'dl-ics-extra', label: '导出提醒日历 .ics', kind: 'download-ics' });
   }
 
   let finalAnswer = answerParts.join('\n\n');
@@ -1556,11 +1573,9 @@ export async function runLifeAgentQuery(
             if (restored.intact) {
               finalAnswer = restored.text;
               usedLlm = true;
-              toolTrace.push(
-                `✓ 隐私脱敏网关：本地双向掩码 ${maskedCount} 处商户/金额/日期后润色并完整还原（0 明文外发）`
-              );
+              toolTrace.push(`脱敏网关保护了 ${maskedCount} 处商户/金额/日期后润色并完整还原`);
             } else {
-              toolTrace.push('✓ 隐私脱敏校验：检测到云端润色改动占位符，已自动回退至本地精确结果');
+              toolTrace.push('检测到云端润色改写占位符，已自动保留本地精确结果');
             }
           }
         }
@@ -1570,6 +1585,10 @@ export async function runLifeAgentQuery(
     }
   }
 
+  const hasActionCards = Boolean(
+    actionCards.subscriptions || actionCards.duplicates || actionCards.budget
+  );
+
   return {
     id,
     role: 'agent',
@@ -1577,6 +1596,7 @@ export async function runLifeAgentQuery(
     answer: finalAnswer,
     metrics: metrics.slice(0, 3),
     inlineChart,
+    actionCards: hasActionCards ? actionCards : undefined,
     executedMutations: executedMutations.length > 0 ? executedMutations : undefined,
     actions: actions.slice(0, 3),
     usedLlm,

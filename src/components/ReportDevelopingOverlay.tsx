@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Film, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { Check, Feather, Film, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { LifeAnalysis, MemoryCurationReport } from '../types';
 
 export const MOOD_LINE_OPTIONS = [
@@ -50,9 +50,9 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
       setMinRitualDone(false);
       return;
     }
-    const t1 = window.setTimeout(() => setStageIdx(1), 1150);
-    const t2 = window.setTimeout(() => setStageIdx(2), 2450);
-    const t3 = window.setTimeout(() => setMinRitualDone(true), 4900);
+    const t1 = window.setTimeout(() => setStageIdx(1), 450);
+    const t2 = window.setTimeout(() => setStageIdx(2), 950);
+    const t3 = window.setTimeout(() => setMinRitualDone(true), 1650);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -120,22 +120,22 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="年度胶片洗印与云端AI审片"
+      aria-label="年度胶片洗印与审片"
       data-testid="report-developing-overlay"
-      className="absolute inset-0 z-50 flex flex-col overflow-hidden bg-[#120D1A]/96 px-4 pt-4 pb-4 text-[#FFF9EE] backdrop-blur-md sm:px-5 sm:pt-5 sm:pb-5"
+      className="absolute inset-0 z-50 flex flex-col overflow-hidden bg-[#171310]/96 px-4 pt-4 pb-4 text-[#FFF9EE] backdrop-blur-md sm:px-5 sm:pt-5 sm:pb-5"
     >
       {/* Top Bar: Film Badge + Always-Available Skip Button */}
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FCE8BA]/28 bg-[#FCE8BA]/10 px-2.5 py-1 text-[11px] text-[#FCE8BA]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6BC72]/30 bg-[#E6BC72]/10 px-2.5 py-1 text-[11px] text-[#E6BC72]">
           <Film className="h-3.5 w-3.5" strokeWidth={1.9} />
-          <span>暗房洗印 · 云端审片室</span>
+          <span>暗房洗印 · 审片室</span>
         </span>
         <button
           type="button"
           onClick={onFinish}
           className="pressable rounded-full border border-white/16 bg-white/8 px-3 py-1 text-[11px] text-[#E4D8C6] hover:bg-white/14 hover:text-white"
         >
-          跳过洗印 →
+          直接进入
         </button>
       </div>
 
@@ -143,17 +143,17 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
       <div className="min-h-0 flex-1 overflow-y-auto py-2.5">
         <div className="flex flex-col gap-2.5">
           <div>
-            <p className="font-mono-num text-[10px] tracking-[0.14em] text-[#FCE8BA]/75">
-              DEVELOPING {yearStr} FILM · {progressPct}%
+            <p className="font-mono-num text-[11px] text-[#E6BC72]/85">
+              暗房洗印进度 · {progressPct}%
             </p>
             <h2 className="font-brush mt-0.5 text-[24px] leading-[1.18] tracking-[0.04em] text-[#FFF9EE] sm:text-[26px]">
-              {readyToEnter ? '你的 {yearStr} 年度放映已洗印完成' : '正在替你慢慢洗印这一年的光影'}
+              {readyToEnter ? `你的 ${yearStr} 年度放映已洗印完成` : '正在替你慢慢洗印这一年的光影'}
             </h2>
-            {/* Smooth Progress Hairline */}
+            {/* Smooth GPU-Composited Progress Hairline */}
             <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/12">
               <div
-                className="h-full rounded-full bg-[#FCE8BA] transition-[width] duration-700 ease-out"
-                style={{ width: `${progressPct}%` }}
+                className="h-full w-full origin-left rounded-full bg-[#E6BC72] transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                style={{ transform: `scaleX(${progressPct / 100})` }}
               />
             </div>
           </div>
@@ -165,9 +165,9 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
               return (
                 <div
                   key={frame.label}
-                  className={`relative aspect-[9/13] overflow-hidden rounded-lg border transition-opacity duration-500 ${
+                  className={`relative aspect-[9/13] overflow-hidden rounded-lg border transition-opacity duration-300 ${
                     lit
-                      ? 'border-[#FCE8BA]/40 opacity-100'
+                      ? 'border-[#E6BC72]/42 opacity-100'
                       : 'border-white/10 opacity-35'
                   }`}
                 >
@@ -176,7 +176,7 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
                     alt={frame.label}
                     className="h-full w-full object-cover"
                   />
-                  <span className="absolute right-0 bottom-0 left-0 bg-[#0D0916]/74 py-0.5 text-center text-[9px] text-[#FCE8BA]">
+                  <span className="absolute right-0 bottom-0 left-0 bg-[#14100D]/78 py-0.5 text-center text-[9px] text-[#F5E7CE]">
                     {frame.label}
                   </span>
                 </div>
@@ -184,44 +184,44 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
             })}
           </div>
 
-          {/* 3 Real Developing & Cloud AI Curation Stages */}
-          <div className="space-y-1.5 rounded-2xl border border-white/12 bg-white/[0.04] p-2.5">
+          {/* 3 Real Developing & Curation Stages */}
+          <div className="space-y-1.5 rounded-2xl border border-white/12 bg-[#221C17]/80 p-2.5">
             {steps.map((st, idx) => (
               <div key={idx} className="flex items-start gap-2 text-[11px] leading-snug">
                 <span
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${
                     st.done
-                      ? 'bg-[#FCE8BA] text-[#1A1106]'
+                      ? 'bg-[#E6BC72] text-[#1A1106]'
                       : st.active
-                        ? 'animate-pulse border border-[#FCE8BA] text-[#FCE8BA]'
+                        ? 'animate-pulse border border-[#E6BC72] text-[#E6BC72]'
                         : 'border border-white/20 text-white/40'
                   }`}
                 >
                   {st.done ? <Check className="h-2.5 w-2.5" strokeWidth={2.6} /> : idx + 1}
                 </span>
-                <span className={st.done ? 'text-[#FFF6E5]' : st.active ? 'text-[#FCE8BA]' : 'text-[#BEB09B]'}>
+                <span className={st.done ? 'text-[#FFF6E5]' : st.active ? 'text-[#E6BC72]' : 'text-[#BEB09B]'}>
                   {st.label}
                 </span>
               </div>
             ))}
 
-            {/* Live AI Exclusion Result Strip */}
+            {/* Live Exclusion Result Strip */}
             {!curating && curationReport && (
               <div className="mt-1.5 border-t border-white/10 pt-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#FCE8BA]">
-                    <Wand2 className="h-3 w-3" />
+                  <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#E6BC72]">
+                    <SlidersHorizontal className="h-3 w-3" />
                     <span>
                       {curationReport.usedCloudAi
-                        ? `云端 AI 主编（${curationReport.model || 'LLM'}）审片结论`
-                        : '本地主编审片结论'}
+                        ? `云端主编（${curationReport.model || '脱敏审片'}）审片结论`
+                        : '本地审片结论'}
                     </span>
                   </span>
                   {excludedItems.length > 0 && (
                     <button
                       type="button"
                       onClick={onOpenCuratorModal}
-                      className="pressable text-[10.5px] text-[#FCE8BA]/85 underline underline-offset-2 hover:text-white"
+                      className="pressable text-[10.5px] text-[#E6BC72]/90 underline underline-offset-2 hover:text-white"
                     >
                       查看/调整 {excludedItems.length} 项
                     </button>
@@ -251,11 +251,11 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
             )}
           </div>
 
-          {/* Interactive Mid-Wait Ritual Card ("中间这段生成时间插点东西") */}
-          <div className="rounded-2xl border border-[#FCE8BA]/24 bg-[#221731]/78 p-2.5">
-            <p className="flex items-center gap-1.5 text-[10.5px] text-[#FCE8BA]">
-              <Sparkles className="h-3 w-3 shrink-0" />
-              <span>趁胶片还在显影，挑一句最像你今年心境的话（将印进终幕海报）</span>
+          {/* Interactive Mid-Wait Ritual Card */}
+          <div className="rounded-2xl border border-[#E6BC72]/24 bg-[#221C17]/88 p-2.5">
+            <p className="flex items-center gap-1.5 text-[10.5px] text-[#E6BC72]">
+              <Feather className="h-3 w-3 shrink-0" />
+              <span>挑一句最像你今年心境的话（将印进终幕海报）</span>
             </p>
             <div className="mt-1.5 flex flex-col gap-1.5">
               {MOOD_LINE_OPTIONS.map((line) => {
@@ -267,12 +267,12 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
                     onClick={() => onSelectMoodLine(line)}
                     className={`pressable font-hand flex items-center justify-between rounded-xl border px-3 py-1.5 text-left text-[12.5px] transition-colors ${
                       active
-                        ? 'border-[#FCE8BA] bg-[#FCE8BA]/16 text-[#FFF9EE]'
-                        : 'border-white/12 bg-white/[0.03] text-[#D7C9B5] hover:border-[#FCE8BA]/40 hover:text-white'
+                        ? 'border-[#E6BC72] bg-[#E6BC72]/16 text-[#FFF9EE]'
+                        : 'border-white/12 bg-white/[0.03] text-[#D7C9B5] hover:border-[#E6BC72]/40 hover:text-white'
                     }`}
                   >
                     <span>「{line}」</span>
-                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#FCE8BA]" />}
+                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#E6BC72]" />}
                   </button>
                 );
               })}
@@ -281,18 +281,18 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
         </div>
       </div>
 
-      {/* Pinned Footer: Privacy Shield Toggle + Primary Enter Button (always visible above fold) */}
+      {/* Pinned Footer: Privacy Shield Toggle + Primary Enter Button */}
       <div className="flex shrink-0 flex-col gap-2 border-t border-white/10 pt-2.5">
         <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10.5px] text-[#CFC1AE]">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#86D2A8]" />
-            <span>允许云端 AI 仅看脱敏商户名帮筛回忆杀（0 金额 / 0 流水外发）</span>
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#72C8A5]" />
+            <span>允许仅发脱敏商户名辅助筛回忆杀（0 金额 / 0 流水外发）</span>
           </span>
           <input
             type="checkbox"
             checked={allowCloudCurator}
             onChange={(e) => onToggleCloudCurator(e.target.checked)}
-            className="ml-2 h-3.5 w-3.5 accent-[#FCE8BA]"
+            className="ml-2 h-3.5 w-3.5 accent-[#E6BC72]"
           />
         </label>
 
@@ -301,11 +301,11 @@ export const ReportDevelopingOverlay: React.FC<ReportDevelopingOverlayProps> = (
           onClick={onFinish}
           className={`pressable flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-[13.5px] font-semibold transition-colors ${
             readyToEnter
-              ? 'bg-[#FCE8BA] text-[#1A1106] shadow-[0_10px_28px_rgba(252,232,186,0.32)] hover:bg-white'
-              : 'border border-[#FCE8BA]/45 bg-[#FCE8BA]/14 text-[#FCE8BA] hover:bg-[#FCE8BA]/24'
+              ? 'bg-[#E6BC72] text-[#1A1106] hover:bg-[#F4D699]'
+              : 'border border-[#E6BC72]/45 bg-[#E6BC72]/14 text-[#E6BC72] hover:bg-[#E6BC72]/24'
           }`}
         >
-          <span>{readyToEnter ? '洗印完成 · 拉开 {yearStr} 年度放映帷幕' : '正在显影中 · 也可现在直接进入'}</span>
+          <span>{readyToEnter ? `洗印完成 · 拉开 ${yearStr} 年度放映帷幕` : '正在显影中 · 现在直接进入'}</span>
         </button>
       </div>
     </div>

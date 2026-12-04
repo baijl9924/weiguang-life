@@ -94,11 +94,7 @@ export const BrushWatermark: React.FC<BrushWatermarkProps> = React.memo(
   ({ glyph, className = '' }) => (
     <span
       aria-hidden="true"
-      className={`font-brush pointer-events-none absolute top-1/2 left-1/2 z-[4] select-none text-[210px] leading-none text-[#FCE8BA]/[0.075] transition-transform duration-700 ease-out sm:text-[330px] ${className}`}
-      style={{
-        transform:
-          'translate3d(calc(-50% + var(--px, 0) * 14px), calc(-54% + var(--py, 0) * 10px), 0)',
-      }}
+      className={`font-brush pointer-events-none absolute top-1/2 left-1/2 z-[4] -translate-x-1/2 -translate-y-[54%] select-none text-[210px] leading-none text-[#E6BC72]/[0.075] sm:text-[330px] ${className}`}
     >
       {glyph}
     </span>

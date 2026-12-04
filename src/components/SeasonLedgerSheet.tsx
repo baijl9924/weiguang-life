@@ -41,7 +41,7 @@ export const SeasonLedgerSheet: React.FC<SeasonLedgerSheetProps> = ({
       <div
         data-open={open}
         onClick={onClose}
-        className="drawer-backdrop fixed inset-0 bg-[#06040D]/72 backdrop-blur-xs"
+        className="drawer-backdrop fixed inset-0 bg-[#0B0907]/72 backdrop-blur-xs"
       />
 
       <div
@@ -49,7 +49,7 @@ export const SeasonLedgerSheet: React.FC<SeasonLedgerSheetProps> = ({
         aria-modal="true"
         aria-label="四季完整手账明细"
         data-open={open}
-        className="drawer-panel fixed right-0 bottom-0 flex max-h-[86dvh] w-full flex-col rounded-t-2xl border-t border-[var(--gold-hairline-strong)] bg-[#140E22]/96 text-[var(--ink-primary)] backdrop-blur-xl sm:top-0 sm:max-h-none sm:max-w-[500px] sm:rounded-none sm:border-t-0 sm:border-l"
+        className="drawer-panel fixed right-0 bottom-0 flex max-h-[86dvh] w-full flex-col rounded-t-2xl border-t border-[var(--gold-hairline-strong)] bg-[#171310]/96 text-[var(--ink-primary)] backdrop-blur-xl sm:top-0 sm:max-h-none sm:max-w-[500px] sm:rounded-none sm:border-t-0 sm:border-l"
       >
         <div className="flex items-center justify-between border-b border-[var(--gold-hairline)] px-6 py-4">
           <h2 className="font-editorial text-lg font-semibold text-[#FCE8BA]">

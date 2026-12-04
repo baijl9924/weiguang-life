@@ -4,21 +4,22 @@
    微光慢账 · 2026 年度生活电影 — Full-Screen 8-Scene Annual Cinema
    ========================================================================== */
 :root {
-  --velvet-ground: #141210;
-  --velvet-surface: #1E1A17;
+  --velvet-ground: #171310;
+  --velvet-surface: #221C17;
   --gold-bright: #F5EFE6;
-  --gold-foil: #F2C46D;
-  --gold-hairline: rgba(252, 232, 186, 0.24);
-  --gold-hairline-strong: rgba(252, 232, 186, 0.52);
+  --gold-foil: #E6BC72;
+  --gold-hairline: rgba(230, 188, 114, 0.24);
+  --gold-hairline-strong: rgba(230, 188, 114, 0.50);
 
   --ink-primary: #FFF9EE;
   --ink-secondary: #E4D8C6;
   --ink-muted: #BEB09B;
 
-  --ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-silk: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-cinema: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-silk: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-curtain: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* 中国年度报告黄金温润双主字体：霞鹜文楷（主体温润人文） + 思源宋体（大标题仪式感） + 苹方/思源黑体（清晰 UI） */
@@ -466,7 +467,7 @@
   pointer-events: none;
 }
 
-/* Motion Stage Staggered Typography Reveal (transitions.dev <=300ms stagger budget) */
+/* Motion Stage Staggered Typography Reveal (Emil Kowalski 30-60ms stagger, never blocks taps) */
 .stage-motion-enter .stage-reveal-1,
 .stage-tx-portal-in .stage-reveal-1,
 .stage-tx-stack-in .stage-reveal-1,
@@ -474,7 +475,7 @@
 .stage-tx-iris-in .stage-reveal-1,
 .stage-tx-sheet-in .stage-reveal-1,
 .stage-tx-finale-in .stage-reveal-1 {
-  animation: beatRise 460ms var(--ease-cinema) 60ms both;
+  animation: beatRise 280ms var(--ease-out) 20ms both;
 }
 
 .stage-motion-enter .stage-reveal-2,
@@ -484,7 +485,7 @@
 .stage-tx-iris-in .stage-reveal-2,
 .stage-tx-sheet-in .stage-reveal-2,
 .stage-tx-finale-in .stage-reveal-2 {
-  animation: beatRise 500ms var(--ease-cinema) 130ms both;
+  animation: beatRise 300ms var(--ease-out) 65ms both;
 }
 
 .stage-motion-enter .stage-reveal-3,
@@ -494,7 +495,7 @@
 .stage-tx-iris-in .stage-reveal-3,
 .stage-tx-sheet-in .stage-reveal-3,
 .stage-tx-finale-in .stage-reveal-3 {
-  animation: beatRise 520ms var(--ease-cinema) 200ms both;
+  animation: beatRise 320ms var(--ease-out) 110ms both;
 }
 
 .stage-motion-enter .stage-reveal-4,
@@ -504,7 +505,7 @@
 .stage-tx-iris-in .stage-reveal-4,
 .stage-tx-sheet-in .stage-reveal-4,
 .stage-tx-finale-in .stage-reveal-4 {
-  animation: beatRise 540ms var(--ease-cinema) 270ms both;
+  animation: beatRise 340ms var(--ease-out) 155ms both;
 }
 
 /* Intra-Scene Chapter Choreography: Scene 2 (Care) Lights-Out Fade & Scene 3 (Journey) Horizontal Glide */
@@ -1072,21 +1073,23 @@
 }
 
 .cinema-subtitle-bar {
-  background: linear-gradient(135deg, rgba(16, 11, 28, 0.86) 0%, rgba(10, 7, 20, 0.80) 100%);
-  border: 1px solid rgba(252, 232, 186, 0.26);
-  box-shadow: 0 16px 36px -16px rgba(4, 2, 12, 0.72), inset 0 1px 0 rgba(252, 232, 186, 0.16);
+  background: linear-gradient(135deg, rgba(28, 22, 18, 0.88) 0%, rgba(19, 15, 12, 0.84) 100%);
+  border: 1px solid rgba(230, 188, 114, 0.26);
+  box-shadow: 0 16px 36px -16px rgba(8, 5, 3, 0.72), inset 0 1px 0 rgba(230, 188, 114, 0.14);
 }
 
 .cinema-glass-card {
   position: relative;
-  background: linear-gradient(160deg, rgba(20, 14, 34, 0.88) 0%, rgba(12, 9, 24, 0.82) 100%);
-  border: 1px solid rgba(252, 232, 186, 0.24);
-  box-shadow: 0 20px 48px -18px rgba(4, 2, 12, 0.78), inset 0 1px 0 rgba(252, 232, 186, 0.16);
-  transition: border-color 280ms var(--ease-silk);
+  background: linear-gradient(160deg, rgba(34, 28, 23, 0.90) 0%, rgba(23, 19, 16, 0.84) 100%);
+  border: 1px solid rgba(230, 188, 114, 0.24);
+  box-shadow: 0 20px 48px -18px rgba(8, 5, 3, 0.78), inset 0 1px 0 rgba(230, 188, 114, 0.14);
+  transition: border-color 200ms ease;
 }
 
-.cinema-glass-card:hover {
-  border-color: rgba(252, 232, 186, 0.36);
+@media (hover: hover) and (pointer: fine) {
+  .cinema-glass-card:hover {
+    border-color: rgba(230, 188, 114, 0.38);
+  }
 }
 
 /* 35mm Cinema Viewfinder Corner Brackets (breaks boxy SaaS rectangle feel!) */
@@ -1266,22 +1269,26 @@
 
 .pressable {
   transition:
-    transform 180ms var(--ease-cinema),
-    background-color 220ms ease,
-    border-color 220ms ease,
-    color 220ms ease,
-    box-shadow 220ms ease,
-    opacity 200ms ease;
+    transform 160ms var(--ease-out),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    opacity 160ms ease;
 }
 .pressable:active {
-  transform: scale(0.972);
+  transform: scale(0.97);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .gold-cta-btn:hover {
-    transform: translate3d(0, -2px, 0);
-    box-shadow: 0 18px 42px -10px rgba(242, 186, 86, 0.80), inset 0 1px 0 rgba(255, 250, 232, 0.92);
+    transform: translate3d(0, -1px, 0);
   }
+}
+
+/* Long ledger row virtualization hint (zero layout cost for offscreen rows) */
+.bill-row-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 74px;
 }
 
 .vermilion-seal {
@@ -1354,15 +1361,15 @@
     rgba(192, 132, 252, 0.24) 79%,
     transparent 92%
   );
-  transform: translate3d(calc(var(--gx, 0) * 32%), calc(var(--gy, 0) * 18%), 0);
-  transition: transform 220ms var(--ease-silk);
+  transition: transform 200ms var(--ease-out);
+  will-change: transform;
 }
 
 .world-midnight-finale {
   background:
-    radial-gradient(ellipse 80% 55% at 50% 18%, rgba(244, 132, 83, 0.16) 0%, transparent 62%),
-    radial-gradient(ellipse 80% 55% at 85% 88%, rgba(124, 88, 224, 0.20) 0%, transparent 65%),
-    linear-gradient(180deg, #120D20 0%, #090712 60%, #100B1B 100%);
+    radial-gradient(ellipse 80% 55% at 50% 18%, rgba(230, 156, 88, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 80% 55% at 85% 88%, rgba(118, 86, 56, 0.22) 0%, transparent 65%),
+    linear-gradient(180deg, #1A1511 0%, #120E0B 60%, #171310 100%);
   color: #FFF8EC;
 }
 
@@ -1408,11 +1415,11 @@
 
 .toast-pill {
   opacity: 0;
-  transform: translate3d(-50%, 14px, 0) scale(0.97);
+  transform: translate3d(-50%, 10px, 0) scale(0.97);
   pointer-events: none;
   transition:
-    opacity 220ms var(--ease-cinema),
-    transform 260ms var(--ease-cinema);
+    opacity 200ms var(--ease-out),
+    transform 240ms var(--ease-out);
 }
 .toast-pill[data-open="true"] {
   opacity: 1;
@@ -1420,7 +1427,7 @@
   pointer-events: auto;
 }
 
-/* Reduced Motion Graceful Fallback */
+/* Reduced Motion Graceful Fallback (drops positional motion, retains subtle opacity feedback) */
 @media (prefers-reduced-motion: reduce) {
   .cinema-backdrop-img,
   .cinema-reel-track,
@@ -1477,9 +1484,15 @@
   .leaf-shadow-gobo,
   .polaroid-deal-in,
   .postmark-stamp,
-  .vinyl-turntable-spin {
+  .vinyl-turntable-spin,
+  .drawer-panel,
+  .toast-pill,
+  .pressable,
+  .poster-3d-card,
+  .holo-foil-sheen,
+  .holo-specular-glare {
     animation: none !important;
     clip-path: none !important;
-    transition: opacity 200ms ease !important;
+    transition: opacity 180ms ease !important;
   }
 }

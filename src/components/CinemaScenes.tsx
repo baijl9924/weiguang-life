@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
+  Compass,
   Copy,
   Download,
   Feather,
@@ -18,14 +19,13 @@ import {
   Heart,
   MapPin,
   Play,
+  RefreshCw,
   RotateCcw,
   Scissors,
   Search,
   Send,
   SlidersHorizontal,
-  Sparkles,
   Upload,
-  Wand2,
 } from 'lucide-react';
 import type {
   BillExplorerFilter,
@@ -131,12 +131,7 @@ const CinemaBackdrop: React.FC<BackdropProps> = React.memo(({
 
   return (
     <div className="stage-parallax-bg pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      <div
-        className="absolute -inset-3 transition-transform duration-500 ease-out"
-        style={{
-          transform: 'translate3d(calc(var(--px, 0) * -8px), calc(var(--py, 0) * -6px), 0)',
-        }}
-      >
+      <div className="absolute -inset-2">
         {prevPlate && (
           <img
             src={prevPlate.src}
@@ -426,6 +421,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   // Scene 7 (Finale Blind-Box Reveal + 9:16 Poster) local state
   const [savedPoster, setSavedPoster] = useState(false);
   const posterCardRef = useRef<HTMLDivElement | null>(null);
+  const holoGlareRef = useRef<HTMLDivElement | null>(null);
 
   // Auto-flip finale blind-box smoothly if user arrived via hands-free autoplay
   useEffect(() => {
@@ -755,7 +751,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           {/* Sliding Spring 4-Season Switcher */}
           <div className="stage-reveal-1 flex justify-center">
             <div
-              className="relative grid w-[276px] grid-cols-4 items-center rounded-full border border-[#FCE8BA]/32 bg-[#0D0916]/72 p-1"
+              className="relative grid w-[276px] grid-cols-4 items-center rounded-full border border-[#FCE8BA]/32 bg-[#171310]/76 p-1"
               role="tablist"
               aria-label="切换四季画幕"
             >
@@ -847,7 +843,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
         {/* Minimal Floating Action Footer Leaving Center Watercolor Window Open */}
         <div
-          className="montage-season relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-white/16 bg-[#0E0A19]/64 px-3.5 py-2.5 backdrop-blur-sm"
+          className="montage-season relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-white/16 bg-[#171310]/74 px-3.5 py-2.5 backdrop-blur-sm"
           data-phase={seasonPhase}
           style={{ '--dir': seasonDir } as React.CSSProperties}
         >
@@ -1556,7 +1552,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                             className="pointer-events-none absolute inset-2.5 rounded-sm border border-white/15"
                           />
                           <div className="relative z-10 flex items-center justify-between">
-                            <span className="font-cinema rounded-full border border-[#FCE8BA]/55 bg-[#0D0916]/45 px-2.5 py-0.5 text-[11px] text-[#FCE8BA]">
+                            <span className="font-cinema rounded-full border border-[#FCE8BA]/55 bg-[#171310]/65 px-2.5 py-0.5 text-[11px] text-[#FCE8BA]">
                               {safeFirst.stampLabel}
                             </span>
                             <span className="font-mono-num text-[13.5px] font-semibold text-[#FCE8BA]">
@@ -1885,10 +1881,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         <div className="relative z-10 flex flex-1 flex-col justify-center gap-3.5">
           {/* Header */}
           <div className="stage-reveal-1">
-            <p className="inline-flex items-center gap-1.5 rounded-full border border-[#FCE8BA]/35 bg-[#190F1E]/65 px-2.5 py-0.5 text-[11px] text-[#FCE8BA]">
-              <Sparkles className="h-3 w-3" />
+            <p className="inline-flex items-center gap-1.5 rounded-full border border-[#E6BC72]/35 bg-[#1B1511]/72 px-2.5 py-0.5 text-[11px] text-[#E6BC72]">
+              <Compass className="h-3 w-3" />
               <span>
-                {curationReport?.usedCloudAi ? '云端 AI 主编已审片 · 剔除非温情杂项' : '为热爱买单的高光时刻'}
+                {curationReport?.usedCloudAi ? '脱敏主编已审片 · 滤除杂项' : '为热爱买单的高光时刻'}
               </span>
             </p>
             <h1 className="font-brush cinema-art-glow mt-2 text-[28px] leading-[1.2] tracking-[0.04em] text-[#FFF9EE] sm:text-[31px]">
@@ -1901,29 +1897,26 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             </p>
           </div>
 
-          {/* 3 AI-Vetted Joy Highlight Cards */}
+          {/* 3 Vetted Joy Highlight Cards */}
           <div className="stage-reveal-2 space-y-2.5" {...cardHoverHandlers}>
             {joys.length > 0 ? (
-              joys.map((item, idx) => (
+              joys.map((item) => (
                 <button
                   key={item.record.id}
                   type="button"
                   onClick={() => onOpenBillExplorer({ query: item.record.merchantNormalized })}
-                  className="pressable group block w-full rounded-2xl border border-[#FCE8BA]/26 bg-[#170F20]/76 px-3.5 py-2.5 text-left backdrop-blur-sm transition-colors hover:border-[#FCE8BA]/55 hover:bg-[#1E1429]/86"
+                  className="pressable group block w-full rounded-2xl border border-[#E6BC72]/24 bg-[#1C1612]/80 px-3.5 py-2.5 text-left backdrop-blur-sm transition-colors hover:border-[#E6BC72]/55 hover:bg-[#241D17]/88"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="font-mono-num text-[10px] font-semibold text-[#FCE8BA]/75">
-                        0{idx + 1}
-                      </span>
-                      <span className="rounded-full border border-[#FCE8BA]/35 bg-[#FCE8BA]/14 px-2 py-0.5 text-[10px] font-medium text-[#FCE8BA]">
+                      <span className="rounded-full border border-[#E6BC72]/35 bg-[#E6BC72]/14 px-2 py-0.5 text-[10px] font-medium text-[#F3D598]">
                         {item.tag}
                       </span>
                       <span className="font-mono-num text-[10.5px] text-[#DFD1BE]">
                         {item.dateCn}
                       </span>
                     </span>
-                    <span className="font-mono-num text-[14px] font-bold text-[#FCE8BA]">
+                    <span className="font-mono-num text-[14px] font-bold text-[#E6BC72]">
                       ¥{Math.round(item.record.amount).toLocaleString()}
                     </span>
                   </div>
@@ -1939,32 +1932,32 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 </button>
               ))
             ) : (
-              <div className="rounded-2xl border border-white/15 bg-[#170F20]/75 p-4 text-center text-[13px] text-[#EFE0CA]">
-                导入完整账单后，AI 主编会自动挑出最值得珍藏的热爱与自我犒赏瞬间。
+              <div className="rounded-2xl border border-white/15 bg-[#1C1612]/80 p-4 text-center text-[13px] text-[#EFE0CA]">
+                导入完整账单后，会自动挑出最值得珍藏的热爱与自我犒赏瞬间。
               </div>
             )}
           </div>
         </div>
 
-        {/* Bottom Interactive AI Curator Filter Chip */}
+        {/* Bottom Interactive Curator Filter Chip */}
         {onOpenCuratorModal && (
-          <div className="stage-reveal-3 relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-[#FCE8BA]/26 bg-[#130C1B]/78 px-3.5 py-2 backdrop-blur-sm">
+          <div className="stage-reveal-3 relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-[#E6BC72]/26 bg-[#171310]/82 px-3.5 py-2 backdrop-blur-sm">
             <div className="flex min-w-0 items-center gap-2">
-              <Wand2 className="h-3.5 w-3.5 shrink-0 text-[#FCE8BA]" />
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#E6BC72]" />
               <p className="truncate text-[11.5px] text-[#EFE0CA]">
                 {excludedCount > 0 ? (
                   <>
-                    回忆杀已避开 <strong className="font-mono-num text-[#FCE8BA]">{excludedCount}</strong> 项打印/缴费/医疗杂项
+                    回忆杀已避开 <strong className="font-mono-num text-[#E6BC72]">{excludedCount}</strong> 项打印/缴费/医疗杂项
                   </>
                 ) : (
-                  <>AI 主编已为本幕审片把关</>
+                  <>已为本幕审片把关</>
                 )}
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenCuratorModal}
-              className="pressable shrink-0 rounded-full border border-[#FCE8BA]/48 bg-[#FCE8BA]/16 px-2.5 py-1 text-[11px] font-medium text-[#FCE8BA] hover:bg-[#FCE8BA] hover:text-[#1A1106]"
+              className="pressable shrink-0 rounded-full border border-[#E6BC72]/48 bg-[#E6BC72]/16 px-2.5 py-1 text-[11px] font-medium text-[#F3D598] hover:bg-[#E6BC72] hover:text-[#1A1106]"
             >
               查看避雷单
             </button>
@@ -2049,7 +2042,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                       </span>
                       <div className="flex h-[46px] w-full items-end justify-center">
                         <span
-                          className={`block w-[13px] rounded-t-[3px] transition-[height,background-color] duration-300 ${
+                          className={`block w-[13px] rounded-t-[3px] transition-colors duration-200 ${
                             cnt === 0
                               ? 'bg-[#8C6D53]/16'
                               : isSelected
@@ -2273,10 +2266,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 <button
                   type="button"
                   onClick={onOpenCuratorModal}
-                  title="查看 AI 主编从回忆杀中滤除的非温情消费"
+                  title="查看从回忆杀中滤除的事务性消费"
                   className="pressable inline-flex items-center gap-1 rounded-full border border-[#9A5218]/25 bg-white/90 px-2 py-1 text-[11px] font-medium text-[#9A5218] hover:bg-[#9A5218] hover:text-white"
                 >
-                  <Wand2 className="h-3 w-3" />
+                  <SlidersHorizontal className="h-3 w-3" />
                   <span>避雷 {excludedCount}</span>
                 </button>
               )}
@@ -2506,7 +2499,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                               }`}
                             >
                               <Check className="h-3 w-3" />
-                              <span>{checked ? '已记松绑' : '打算关掉'}</span>
+                              <span>{checked ? '已加入止损清单' : '加入止损清单'}</span>
                             </button>
                           </div>
                         </div>
@@ -2521,7 +2514,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                     <span className="truncate">
                       {reviewedAnnualSave > 0 ? (
                         <>
-                          已记松绑明年省{' '}
+                          止损清单明年省{' '}
                           <strong className="font-mono-num text-[#FCE8BA]">
                             ¥{reviewedAnnualSave}
                           </strong>
@@ -2702,9 +2695,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                               </div>
                               <div className="mt-1 h-[6px] w-full overflow-hidden rounded-full bg-[#174C3A]/8">
                                 <div
-                                  className="h-full rounded-full transition-[width] duration-500"
+                                  className="h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
                                   style={{
-                                    width: `${Math.max(4, Math.min(100, cat.pct))}%`,
+                                    transform: `scaleX(${Math.max(0.04, Math.min(1, cat.pct / 100))})`,
                                     backgroundColor: barColor,
                                   }}
                                 />
@@ -2762,7 +2755,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                         最舍得投入 Top 3
                       </p>
                       <ul className="mt-2 space-y-1.5">
-                        {analysis.practical.topExpenses.slice(0, 3).map((e, i) => (
+                        {analysis.practical.topExpenses.slice(0, 3).map((e) => (
                           <li
                             key={e.id}
                             className="border-b border-dashed border-[#174C3A]/10 pb-1.5 last:border-0 last:pb-0"
@@ -2774,7 +2767,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                             >
                               <span className="min-w-0 truncate text-[#163026] group-hover:text-[#174C3A]">
                                 <span className="font-mono-num mr-1.5 text-[10px] text-[#5B7A6D]">
-                                  0{i + 1} · {e.date.slice(5)}
+                                  {e.date.slice(5)}
                                 </span>
                                 <span className="font-medium">{e.merchant}</span>
                               </span>
@@ -2986,8 +2979,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               {chosenMoodLine ? `「${chosenMoodLine}」` : '看看这一年被剪成了哪部电影'}
             </p>
 
-            <span className="relative z-10 mt-6 inline-flex items-center gap-1.5 rounded-full bg-[#221730] px-5 py-2 text-[12.5px] font-semibold text-[#FCE8BA] shadow-md transition-transform duration-300 group-hover:scale-105">
-              <Sparkles className="h-3.5 w-3.5" />
+            <span className="relative z-10 mt-6 inline-flex items-center gap-1.5 rounded-full bg-[#2A1C12] px-5 py-2 text-[12.5px] font-semibold text-[#F5DEB0] shadow-md transition-transform duration-200 group-hover:scale-[1.03]">
+              <Feather className="h-3.5 w-3.5" />
               <span>轻点翻开揭晓</span>
             </span>
           </button>
@@ -3007,18 +3000,21 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             onMouseMove={(e) => {
               const card = posterCardRef.current;
               if (!card) return;
+              if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
               const rect = e.currentTarget.getBoundingClientRect();
               const px = (e.clientX - rect.left) / rect.width - 0.5;
               const py = (e.clientY - rect.top) / rect.height - 0.5;
               card.style.transform = `rotateX(${(-py * 7).toFixed(2)}deg) rotateY(${(px * 9).toFixed(2)}deg)`;
-              card.style.setProperty('--gx', (px * 2).toFixed(3));
-              card.style.setProperty('--gy', (py * 2).toFixed(3));
+              if (holoGlareRef.current) {
+                holoGlareRef.current.style.transform = `translate3d(${(px * 64).toFixed(1)}%, ${(py * 36).toFixed(1)}%, 0)`;
+              }
             }}
             onMouseLeave={() => {
               if (posterCardRef.current) {
                 posterCardRef.current.style.transform = 'rotateX(0deg) rotateY(0deg)';
-                posterCardRef.current.style.setProperty('--gx', '0');
-                posterCardRef.current.style.setProperty('--gy', '0');
+              }
+              if (holoGlareRef.current) {
+                holoGlareRef.current.style.transform = 'translate3d(0, 0, 0)';
               }
             }}
           >
@@ -3026,7 +3022,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               <div
                 className={`relative overflow-hidden rounded-t-xl transition-colors duration-300 ${
                   posterIsDark
-                    ? 'rounded-b-xl border border-[#FCE8BA]/28 bg-[#171226] text-[#FFF9EE]'
+                    ? 'rounded-b-xl border border-[#E6BC72]/28 bg-[#1D1712] text-[#FFF9EE]'
                     : posterIsHolo
                       ? 'holo-poster-surface'
                       : 'receipt-paper-body'
@@ -3034,6 +3030,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               >
                 {posterIsHolo && (
                   <div
+                    ref={holoGlareRef}
                     aria-hidden="true"
                     className="holo-specular-glare absolute -inset-12 z-20"
                   />
@@ -3274,9 +3271,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 const next = altFilmTitles[(curIdx + 1) % altFilmTitles.length];
                 onSelectFilmTitle(next);
               }}
-              className="pressable inline-flex items-center gap-1 rounded-full bg-[#221730] px-2.5 py-1 text-[11px] font-medium text-[#FCE8BA]"
+              className="pressable inline-flex items-center gap-1 rounded-full bg-[#2A1C12] px-2.5 py-1 text-[11px] font-medium text-[#F5DEB0]"
             >
-              <Sparkles className="h-3 w-3" />
+              <Feather className="h-3 w-3" />
               <span>换片名</span>
             </button>
 
@@ -3340,11 +3337,11 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                   className={`pressable inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${
                     posterIsDark
                       ? 'border-white/18 bg-white/10 text-[#F3E9D8]'
-                      : 'border-[#221730]/15 bg-white/80 text-[#2A1F38]'
+                      : 'border-[#2A1C12]/16 bg-white/84 text-[#2A1C12]'
                   }`}
                 >
-                  <Sparkles className="h-3 w-3 text-[#B72621]" />
-                  <span>{aiLoading ? '润色中' : 'AI 换寄语'}</span>
+                  <RefreshCw className={`h-3 w-3 text-[#B52B24] ${aiLoading ? 'animate-spin' : ''}`} />
+                  <span>{aiLoading ? '润色中' : '换一句寄语'}</span>
                 </button>
               )}
               <button

@@ -181,3 +181,46 @@ test('localInsightEngine extracts Z-score / seasonal lift / archetype candidates
   assert.equal(analysis.localInsights.some((c) => c.fact.includes('暖汤馆')), false);
   assert.ok(analysis.defaultWhisper.length >= 30);
 });
+
+test('lifeAgent.runLifeAgentQuery produces interactive actionCards for spoken everyday Chinese queries', async () => {
+  const recs = [
+    { id: 's1', date: '2026-01-15', time: '09:00', merchant: '云端相册自动续费', merchantNormalized: '云端相册自动续费', item: '包月', category: '数字订阅', amount: 18, source: 'alipay' },
+    { id: 's2', date: '2026-02-15', time: '09:00', merchant: '云端相册自动续费', merchantNormalized: '云端相册自动续费', item: '包月', category: '数字订阅', amount: 18, source: 'alipay' },
+    { id: 's3', date: '2026-03-15', time: '09:00', merchant: '云端相册自动续费', merchantNormalized: '云端相册自动续费', item: '包月', category: '数字订阅', amount: 18, source: 'alipay' },
+    { id: 'd1', date: '2026-08-19', time: '12:14', merchant: '街角炭烤拌饭屋', merchantNormalized: '街角炭烤拌饭屋', item: '照烧鸡腿饭', category: '餐饮美食', amount: 36, source: 'wechat' },
+    { id: 'd2', date: '2026-08-19', time: '12:18', merchant: '街角炭烤拌饭屋', merchantNormalized: '街角炭烤拌饭屋', item: '照烧鸡腿饭', category: '餐饮美食', amount: 36, source: 'wechat' },
+  ];
+  const analysis = engine.analyzeLifeLedger(recs, [], {}, { sourceLabel: 'test', isSample: false });
+  const noopMutations = {
+    onJumpScene: () => {},
+    onBatchMarkSubs: () => {},
+    onSaveQuietNote: () => {},
+    onSetPosterFinish: () => {},
+    onSelectFilmTitle: () => {},
+    onRevealFinale: () => {},
+    onQuickAddSentence: () => {},
+  };
+
+  const r1 = await engine.runLifeAgentQuery(
+    '钱都花哪了？顺便看看有没有悄悄扣费和扣重的',
+    recs,
+    analysis,
+    {},
+    'local-only',
+    noopMutations
+  );
+  assert.ok(r1.actionCards?.subscriptions && r1.actionCards.subscriptions.items.length === 1);
+  assert.ok(r1.actionCards?.duplicates && r1.actionCards.duplicates.items.length === 1);
+  assert.equal(r1.toolTrace.some((t) => /\(\)/.test(t)), false);
+
+  const r2 = await engine.runLifeAgentQuery(
+    '下个月想轻轻松松少花点，每周给自己留多少合适？',
+    recs,
+    analysis,
+    {},
+    'local-only',
+    noopMutations
+  );
+  assert.ok(r2.actionCards?.budget && r2.actionCards.budget.suggestedWeeklyCap > 0);
+  assert.ok(r2.actionCards.budget.flexibleMonthly >= 0);
+});

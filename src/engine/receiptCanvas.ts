@@ -239,7 +239,7 @@ export async function renderReceiptPosterDataUrl(
   if (isHolo) {
     ctx.fillStyle = 'rgba(252, 232, 186, 0.85)';
     ctx.font = '600 15px "JetBrains Mono", monospace';
-    ctx.fillText(`EDITION NO. ${yearStr}-001  ·  HOLOGRAPHIC COLLECTOR`, W / 2, ry + 34);
+    ctx.fillText(`典藏编号 ${yearStr}-001 · 全息限定`, W / 2, ry + 34);
   }
   ctx.fillStyle = '#FCE8BA';
   ctx.font = '600 44px "Noto Serif SC", "LXGW WenKai Screen", "Songti SC", serif';

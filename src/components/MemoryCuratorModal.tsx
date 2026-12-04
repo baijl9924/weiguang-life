@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { RefreshCw, RotateCcw, ShieldCheck, Wand2, X } from 'lucide-react';
+import { RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 import type { MemoryCurationReport } from '../types';
 
 interface MemoryCuratorModalProps {
@@ -38,22 +38,22 @@ export const MemoryCuratorModal: React.FC<MemoryCuratorModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="AI 主编回忆杀避雷单"
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#080510]/74 backdrop-blur-xs sm:items-center sm:p-4"
+      aria-label="回忆杀审片滤镜"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#0C0907]/76 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[82dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-3xl border border-[#FCE8BA]/24 bg-[#171124] text-[#FFF9EE] shadow-2xl sm:rounded-3xl"
+        className="flex max-h-[82dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-3xl border border-[#E6BC72]/24 bg-[#1D1712] text-[#FFF9EE] shadow-2xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-[11px] text-[#FCE8BA]">
-              <Wand2 className="h-3.5 w-3.5" />
+            <p className="inline-flex items-center gap-1.5 text-[11px] text-[#E6BC72]">
+              <SlidersHorizontal className="h-3.5 w-3.5" />
               <span>
                 {report?.usedCloudAi
-                  ? `云端 AI 主编（${report.model || 'LLM'}）已审片`
-                  : '本地智能主编已审片'}
+                  ? `云端脱敏主编（${report.model || '审片'}）已筛查`
+                  : '本地规则已筛查'}
               </span>
             </p>
             <h2 className="font-brush mt-1 text-[20px] leading-snug text-[#FFF9EE]">

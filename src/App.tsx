@@ -225,8 +225,6 @@ export default function App() {
   const touchDraggingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const activeBarRef = useRef<HTMLSpanElement | null>(null);
-  const parallaxRafRef = useRef<number | null>(null);
-  const pendingParallaxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const sceneElapsedRef = useRef(0);
   const lastTickRef = useRef<number | null>(null);
   const autoSubIndexRef = useRef(0);
@@ -330,7 +328,6 @@ export default function App() {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (stageTxTimerRef.current) window.clearTimeout(stageTxTimerRef.current);
-      if (parallaxRafRef.current) cancelAnimationFrame(parallaxRafRef.current);
       interludeTimersRef.current.forEach((id) => window.clearTimeout(id));
       interludeTimersRef.current = [];
       cinemaAudio.stop();
@@ -465,7 +462,7 @@ export default function App() {
             setActiveTxKind('idle');
           }
           stageTxTimerRef.current = null;
-        }, 900);
+        }, 560);
       }
 
       commitScene(clamped, true);
@@ -854,20 +851,6 @@ export default function App() {
     });
   }, [showToast]);
 
-  const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    if (e.pointerType !== 'mouse') return;
-    pendingParallaxRef.current.x = (e.clientX / window.innerWidth - 0.5) * 2;
-    pendingParallaxRef.current.y = (e.clientY / window.innerHeight - 0.5) * 2;
-    if (parallaxRafRef.current !== null) return;
-    parallaxRafRef.current = requestAnimationFrame(() => {
-      parallaxRafRef.current = null;
-      const el = rootRef.current;
-      if (!el) return;
-      el.style.setProperty('--px', pendingParallaxRef.current.x.toFixed(3));
-      el.style.setProperty('--py', pendingParallaxRef.current.y.toFixed(3));
-    });
-  }, []);
-
   const currentTrack: SceneTrackMeta = SCENE_SOUNDTRACKS.theme;
 
   const handleStartScreening = useCallback(() => {
@@ -1000,12 +983,16 @@ export default function App() {
     [effectiveRecords, analysis.dateEnd, showToast]
   );
 
-  // Automatically curate anonymized local statistical candidates via AI when ai-summary mode is active
+  // Gate auto-whisper curation by primitive ledger fingerprint so toggling subs or notes never triggers redundant AI calls
+  const analysisRef = useRef(analysis);
+  analysisRef.current = analysis;
+  const whisperFingerprint = `${isSample ? samplePersona : 'real'}:${analysis.totalRecords}:${Math.round(analysis.practical.totalSpend)}:${analysis.dateStart}:${analysis.dateEnd}`;
+
   useEffect(() => {
     if (privacyMode !== 'ai-summary' || !aiAvailable) return;
     let cancelled = false;
     setAiLoading(true);
-    requestGentleRefinement(analysis, 'ai-summary')
+    requestGentleRefinement(analysisRef.current, 'ai-summary')
       .then((res) => {
         if (!cancelled) {
           setAiWhisper(res.whisper);
@@ -1018,7 +1005,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [analysis, privacyMode, aiAvailable]);
+  }, [whisperFingerprint, privacyMode, aiAvailable]);
 
   // Scene 1 gentle in-page four-season auto-cruise (3.8s per season, never forces jump to Scene 2)
   useEffect(() => {
@@ -1341,6 +1328,26 @@ export default function App() {
     setLedgerSheetOpen(true);
   }, []);
 
+  const handleOpenCuratorModal = useCallback(() => {
+    setCuratorModalOpen(true);
+  }, []);
+
+  const handleDownloadAllCleanCsv = useCallback(() => {
+    handleDownloadCleanCsv();
+  }, [handleDownloadCleanCsv]);
+
+  const handleOpenBillExplorerDefault = useCallback(() => {
+    handleOpenBillExplorer();
+  }, [handleOpenBillExplorer]);
+
+  const handleToggleDesktopAgent = useCallback(() => {
+    setAgentDesktopOpen((v) => !v);
+  }, []);
+
+  const handleCloseMobileAgent = useCallback(() => {
+    setAgentMobileOpen(false);
+  }, []);
+
   const agentMutations: AgentMutationCallbacks = useMemo(
     () => ({
       onBatchMarkSubs: handleBatchMarkSubs,
@@ -1412,11 +1419,11 @@ export default function App() {
         curationReport={activeCurationReport}
         excludedCount={excludedMerchantSet.size}
         chosenMoodLine={chosenMoodLine}
-        onOpenCuratorModal={() => setCuratorModalOpen(true)}
+        onOpenCuratorModal={handleOpenCuratorModal}
         onToggleMarkSub={handleToggleMarkSub}
         onDownloadSubsIcs={handleDownloadSubsIcs}
         onDownloadMarkdown={handleDownloadMarkdown}
-        onDownloadCleanCsv={() => handleDownloadCleanCsv()}
+        onDownloadCleanCsv={handleDownloadAllCleanCsv}
         onOpenBillExplorer={handleOpenBillExplorer}
         onSetPosterFinish={setPosterFinish}
         onRevealFinale={setFinaleRevealed}
@@ -1442,13 +1449,12 @@ export default function App() {
   return (
     <div
       ref={rootRef}
-      className="relative flex h-dvh w-full items-center justify-center overflow-hidden bg-[#0E0A14] select-none"
+      className="relative flex h-dvh w-full items-center justify-center overflow-hidden bg-[#171310] select-none"
       onWheel={handleWheel}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
-      onPointerMove={handlePointerMove}
     >
       {/* Desktop Full-Bleed Ambient Atmosphere Halo adapting smoothly to each chapter's color world */}
       <div
@@ -1462,7 +1468,7 @@ export default function App() {
         {/* Classic Big-Tech 9:16 Annual Report Stage Frame */}
         <div
           data-testid="annual-report-stage"
-          className="relative h-dvh w-full overflow-hidden bg-transparent sm:h-[min(856px,93dvh)] sm:w-[min(426px,92vw)] sm:shrink-0 sm:rounded-[32px] sm:border sm:border-white/16 sm:shadow-[0_36px_96px_-18px_rgba(0,0,0,0.78)]"
+          className="relative h-dvh w-full overflow-hidden bg-transparent sm:h-[min(856px,93dvh)] sm:w-[min(426px,92vw)] sm:shrink-0 sm:rounded-[32px] sm:border sm:border-white/14 sm:shadow-[0_36px_96px_-18px_rgba(0,0,0,0.78)]"
         >
           <CinemaChrome
             sceneIndex={sceneIndex}
@@ -1492,11 +1498,11 @@ export default function App() {
             onToggleAutoPlay={handleToggleAutoPlay}
             onTogglePlaybackRate={handleTogglePlaybackRate}
             onOpenDrawer={handleOpenDrawer}
-            onOpenBillExplorer={() => handleOpenBillExplorer()}
+            onOpenBillExplorer={handleOpenBillExplorerDefault}
             onOpenMobileAgent={handleOpenMobileAgent}
           />
 
-          {/* Mature Open-Source Motion 14 AnimatePresence 7-Act Stage Deck (6 Gentle Choreography Styles) */}
+          {/* Mature Open-Source Motion 14 AnimatePresence 8-Act Stage Deck */}
           <main
             data-testid="cinema-multi-stage"
             data-tx-kind={activeTxKind}
@@ -1547,7 +1553,7 @@ export default function App() {
             onToggleCloudCurator={handleToggleCloudCurator}
             onSelectMoodLine={setChosenMoodLine}
             onFinish={handleFinishDeveloping}
-            onOpenCuratorModal={() => setCuratorModalOpen(true)}
+            onOpenCuratorModal={handleOpenCuratorModal}
           />
         </div>
 
@@ -1564,12 +1570,13 @@ export default function App() {
           desktopOpen={agentDesktopOpen}
           mobileOpen={agentMobileOpen}
           mutations={agentMutations}
-          onToggleDesktop={() => setAgentDesktopOpen((v) => !v)}
-          onCloseMobile={() => setAgentMobileOpen(false)}
+          onToggleDesktop={handleToggleDesktopAgent}
+          onCloseMobile={handleCloseMobileAgent}
           onSelectPersona={handleSelectPersona}
+          onToggleMarkSub={handleToggleMarkSub}
           onDownloadSubsIcs={handleDownloadSubsIcs}
           onDownloadMarkdown={handleDownloadMarkdown}
-          onDownloadCleanCsv={() => handleDownloadCleanCsv()}
+          onDownloadCleanCsv={handleDownloadAllCleanCsv}
           onOpenBillExplorer={handleOpenBillExplorer}
           onOpenImport={handleOpenImportDrawer}
           onNotify={showToast}
@@ -1577,7 +1584,7 @@ export default function App() {
         />
       </div>
 
-      {/* Whisper-Quiet External Desktop Chapter Rail (7 Acts) */}
+      {/* Whisper-Quiet External Desktop Chapter Rail (8 Acts) */}
       <aside
         aria-label="桌面端章节快速导航"
         className="fixed top-1/2 right-7 z-20 hidden -translate-y-1/2 flex-col items-end gap-2.5 lg:flex"
@@ -1593,26 +1600,26 @@ export default function App() {
               aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
             >
               <span
-                className={`text-[11px] tracking-[0.12em] transition-opacity ${
+                className={`text-[11px] tracking-[0.08em] transition-opacity ${
                   active
-                    ? 'font-medium text-[#FCE8BA] opacity-100'
+                    ? 'font-medium text-[#E6BC72] opacity-100'
                     : 'text-[#E4D8C6]/60 opacity-55 group-hover:opacity-100'
                 }`}
               >
-                {String(idx + 1).padStart(2, '0')} {sc.shortLabel}
+                {sc.shortLabel}
               </span>
               <span
-                className={`block rounded-full transition-transform duration-300 ${
+                className={`block rounded-full transition-transform duration-200 ${
                   active
-                    ? 'h-2.5 w-2.5 scale-110 bg-[#FCE8BA] shadow-[0_0_10px_rgba(252,232,186,0.75)]'
+                    ? 'h-2.5 w-2.5 scale-110 bg-[#E6BC72]'
                     : 'h-1.5 w-1.5 bg-white/35 group-hover:scale-125 group-hover:bg-white/80'
                 }`}
               />
             </button>
           );
         })}
-        <p className="mt-3 text-[10px] tracking-[0.08em] text-white/35">
-          滚轮 / ↑↓ 翻页 · 空格自动播放
+        <p className="mt-3 text-[10px] tracking-[0.06em] text-white/38">
+          滚轮 / ↑↓ 翻页 · 空格连播
         </p>
       </aside>
 
@@ -1684,7 +1691,7 @@ export default function App() {
         role="status"
         aria-live="polite"
         data-open={toastOpen}
-        className="toast-pill fixed top-[64px] left-1/2 z-50 max-w-[88vw] rounded-full border border-[var(--gold-hairline-strong)] bg-[#140E22]/94 px-4 py-1.5 text-[11.5px] font-medium text-[#FCE8BA] shadow-xl sm:top-5"
+        className="toast-pill fixed bottom-[76px] left-1/2 z-50 w-max max-w-[90vw] rounded-full border border-[var(--gold-hairline-strong)] bg-[#1D1712]/96 px-3.5 py-1.5 text-center text-[11px] leading-snug font-medium text-[#F5DEB0] shadow-xl sm:top-5 sm:bottom-auto sm:text-[11.5px]"
       >
         {toastMsg}
       </div>

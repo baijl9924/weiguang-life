@@ -89,8 +89,8 @@ export function extractLocalInsightCandidates(ctx: LocalInsightContext): LocalIn
           id: 'z-spike',
           kind: 'anomaly',
           score: Math.min(98, Math.round(70 + best.z * 8)),
-          headline: `${best.month}月消费脉冲周（高于平时 ${best.ratio.toFixed(1)} 倍）`,
-          fact: `在${best.month}月有格外热闹的一周，投入达到了日常周均的 ${best.ratio.toFixed(1)} 倍（Z=${best.z.toFixed(1)}），像是在认真犒劳或奔赴一场重要安排。`,
+          headline: `${best.month}月格外热闹的一周（平时周均的 ${best.ratio.toFixed(1)} 倍）`,
+          fact: `在${best.month}月有格外热闹的一周，投入达到了日常周均的 ${best.ratio.toFixed(1)} 倍，像是在认真犒劳或奔赴一场重要安排。`,
         });
       }
     }
@@ -126,7 +126,7 @@ export function extractLocalInsightCandidates(ctx: LocalInsightContext): LocalIn
       id: 'explorer-entropy',
       kind: 'rhythm',
       score: 86,
-      headline: `高探索熵漫游者（打卡 ${uniqueMerchants} 个不同去处）`,
+      headline: `城市探索漫游者（打卡 ${uniqueMerchants} 个不同去处）`,
       fact: `这一年一共解锁了 ${uniqueMerchants} 个不重样的生活坐标，消费分布广而舒展，总愿意给新鲜体验留一点预算。`,
     });
   }

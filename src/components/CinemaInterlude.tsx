@@ -51,15 +51,15 @@ export const CinemaInterlude: React.FC<CinemaInterludeProps> = ({
       data-phase={phase}
       className="cinema-interlude pointer-events-none absolute right-0 bottom-[38px] left-0 z-[38] flex justify-center px-4"
     >
-      <div className="flex items-center gap-2 rounded-full border border-[#FCE8BA]/32 bg-[#0D0916]/84 px-4 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#FCE8BA]" aria-hidden="true" />
+      <div className="flex items-center gap-2 rounded-full border border-[#E6BC72]/32 bg-[#171310]/88 px-4 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#E6BC72]" aria-hidden="true" />
         <CinemaKineticText
           text={info.title}
           as="span"
           mode="char"
           delayMs={0}
           stepMs={18}
-          className="font-brush text-[16px] leading-none tracking-[0.08em] text-[#FCE8BA]"
+          className="font-brush text-[16px] leading-none tracking-[0.08em] text-[#E6BC72]"
         />
         <span className="text-[11px] text-[#E6D9C6]/88">{info.whisper}</span>
       </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 interface RollingNumberProps {
   value: number;
@@ -9,37 +9,41 @@ interface RollingNumberProps {
 }
 
 /**
- * Big-tech annual report live counter:
- * Re-triggers smoothly from 0 -> value every time its scene becomes active,
- * rather than finishing offscreen on initial page load.
+ * Zero-rerender live counter:
+ * Updates textContent directly on a DOM ref inside requestAnimationFrame
+ * so React never re-renders per frame (stays well inside the 8ms 120Hz budget).
  */
 export const RollingNumber: React.FC<RollingNumberProps> = ({
   value,
   active = true,
-  delayMs = 180,
-  durationMs = 940,
+  delayMs = 140,
+  durationMs = 760,
   className = '',
 }) => {
-  const [display, setDisplay] = useState<number>(active ? value : 0);
+  const spanRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
+    const el = spanRef.current;
+    if (!el) return;
+
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (prefersReduced || value <= 0) {
-      setDisplay(value);
+      el.textContent = String(value);
       return;
     }
 
     if (!active) {
-      setDisplay(0);
+      el.textContent = '0';
       return;
     }
 
     let rafId = 0;
     let timerId = 0;
-    setDisplay(0);
+    let lastShown = -1;
+    el.textContent = '0';
 
     timerId = window.setTimeout(() => {
       const startTime = performance.now();
@@ -47,7 +51,11 @@ export const RollingNumber: React.FC<RollingNumberProps> = ({
         const elapsed = now - startTime;
         const t = Math.min(1, elapsed / durationMs);
         const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
-        setDisplay(Math.round(eased * value));
+        const nextVal = Math.round(eased * value);
+        if (nextVal !== lastShown) {
+          lastShown = nextVal;
+          el.textContent = String(nextVal);
+        }
         if (t < 1) {
           rafId = requestAnimationFrame(tick);
         }
@@ -61,5 +69,9 @@ export const RollingNumber: React.FC<RollingNumberProps> = ({
     };
   }, [value, active, delayMs, durationMs]);
 
-  return <span className={`tabular-nums ${className}`}>{display}</span>;
+  return (
+    <span ref={spanRef} className={`tabular-nums ${className}`}>
+      {active ? value : 0}
+    </span>
+  );
 };

@@ -431,7 +431,40 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
               <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2} />
             </button>
 
-            {!isLast && nextScene ? (
+            {autoPlay && !isLast ? (
+              <div className="inline-flex items-center gap-1 px-0.5">
+                <button
+                  type="button"
+                  onClick={onToggleAutoPlay}
+                  aria-label="暂停自动放映"
+                  className={`pressable inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    isLight
+                      ? 'bg-[#B72621] text-[#FFF9F0] hover:bg-[#9B1E1A]'
+                      : 'bg-[#E6BC72] text-[#1A1106] hover:bg-[#F3D598]'
+                  }`}
+                >
+                  <Pause className="h-2.5 w-2.5 fill-current" strokeWidth={2.2} />
+                  <span>自动放映中 · 暂停</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onTogglePlaybackRate}
+                  aria-label={`切换放映倍速，当前 ${playbackRate} 倍速`}
+                  className="font-mono-num pressable rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold opacity-90 hover:opacity-100"
+                >
+                  {playbackRate}×
+                </button>
+                <button
+                  type="button"
+                  onClick={onNext}
+                  aria-label={`下一幕：${nextLabel}`}
+                  title="跳过到下一幕"
+                  className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
+              </div>
+            ) : !isLast && nextScene ? (
               <button
                 type="button"
                 onClick={onNext}

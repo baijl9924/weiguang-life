@@ -111,7 +111,7 @@ interface VerticalFilmNoteProps {
 export const VerticalFilmNote: React.FC<VerticalFilmNoteProps> = React.memo(({ text }) => (
   <aside
     aria-hidden="true"
-    className="font-cinema pointer-events-none absolute top-1/2 left-5 z-20 hidden -translate-y-1/2 items-center gap-3 text-[12px] tracking-[0.32em] text-[#FCE8BA]/48 lg:flex"
+    className="font-cinema pointer-events-none absolute top-1/2 left-5 z-20 hidden -translate-y-1/2 items-center gap-3 text-[12px] tracking-[0.32em] text-[#FCE8BA]/78 lg:flex"
     style={{ writingMode: 'vertical-rl' }}
   >
     <span className="inline-block h-7 w-px bg-[#FCE8BA]/30" />

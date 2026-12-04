@@ -337,28 +337,28 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     const renderPanelBody = (isMobileSheet: boolean) => (
       <div className="flex h-full flex-col overflow-hidden text-[#F5ECDE]">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E6BC72]/14 text-[#E6BC72]">
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E6BC72]/14 text-[#E6BC72]">
               <MessageSquareText className="h-4 w-4" strokeWidth={2} />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="font-cinema text-[15px] tracking-[0.04em] text-[#FFF8EC]">
-                  问微光 · 生活助手
+                <h2 className="font-cinema whitespace-nowrap text-[14.5px] tracking-[0.03em] text-[#FFF8EC]">
+                  问微光 · 助手
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#1E6B52]/35 px-2 py-0.5 text-[10px] font-medium text-[#8DE0BC]">
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#1E6B52]/35 px-2 py-0.5 text-[10px] font-medium text-[#8DE0BC]">
                   <ShieldCheck className="h-2.5 w-2.5" />
                   {privacyMode === 'ai-summary' && aiAvailable ? '脱敏护航' : '纯本地'}
                 </span>
               </div>
-              <p className="text-[10.5px] text-[#BFB2A0]">
+              <p className="truncate text-[10.5px] text-[#BFB2A0]">
                 账单 0 上传 · 查明细 / 止损续费 / 算预算
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => {
@@ -367,7 +367,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
               }}
               aria-label="打开全账单查账台"
               title="全账单查账台"
-              className="pressable rounded-full p-2 text-[#D8CBB8] hover:bg-white/10 hover:text-[#E6BC72]"
+              className="pressable rounded-full p-1.5 text-[#D8CBB8] hover:bg-white/10 hover:text-[#E6BC72]"
             >
               <Search className="h-3.5 w-3.5" />
             </button>
@@ -377,20 +377,33 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                 onClick={() => setTurns([])}
                 aria-label="清空对话记录"
                 title="清空对话"
-                className="pressable rounded-full p-2 text-[#BFB2A0] hover:bg-white/10 hover:text-white"
+                className="pressable rounded-full p-1.5 text-[#BFB2A0] hover:bg-white/10 hover:text-white"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={isMobileSheet ? onCloseMobile : onToggleDesktop}
-              aria-label={isMobileSheet ? '关闭微光助手' : '收起微光助手'}
-              title={isMobileSheet ? '关闭' : '收起助手'}
-              className="pressable rounded-full p-2 text-[#BFB2A0] hover:bg-white/10 hover:text-white"
-            >
-              {isMobileSheet ? <X className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
-            </button>
+            {isMobileSheet ? (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="关闭微光助手"
+                title="关闭"
+                className="pressable rounded-full p-1.5 text-[#BFB2A0] hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onToggleDesktop}
+                aria-label="收起微光助手，进入专注放映"
+                title="收起助手，独享电影放映"
+                className="pressable inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/14 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#D8CBB8] hover:border-[#E6BC72]/45 hover:text-[#E6BC72]"
+              >
+                <PanelRightClose className="h-3.5 w-3.5 shrink-0" />
+                <span>专注放映</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -445,10 +458,10 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
               </span>
             </div>
 
-            <h3 className="mt-2.5 text-[14px] font-semibold leading-snug text-[#FFF8EC]">
+            <h3 className="mt-2.5 text-[15px] font-semibold leading-snug text-[#FFF8EC]">
               {brief.headline}
             </h3>
-            <p className="mt-1 text-[12px] leading-[1.68] text-[#DDD0BE]">{brief.detail}</p>
+            <p className="mt-1.5 text-[13.5px] leading-[1.7] text-[#DDD0BE]">{brief.detail}</p>
 
             <div className="mt-3 grid grid-cols-3 divide-x divide-white/10 rounded-xl border border-white/10 bg-[#171310]/85 py-2 text-center">
               {brief.metrics.map((m) => (
@@ -499,7 +512,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                     key={prompt}
                     type="button"
                     onClick={() => void executeQuery(prompt)}
-                    className={`pressable flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[12px] leading-snug ${
+                    className={`pressable flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[13.5px] leading-[1.5] ${
                       idx === 0
                         ? 'border-[#E6BC72]/40 bg-[#E6BC72]/10 font-medium text-[#F5DEB0] hover:bg-[#E6BC72]/18'
                         : 'border-white/10 bg-white/[0.03] text-[#EDE1CF] hover:border-[#E6BC72]/42 hover:bg-white/[0.07]'
@@ -517,7 +530,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
           {turns.map((turn) =>
             turn.role === 'user' ? (
               <div key={turn.id} className="flex justify-end">
-                <div className="max-w-[88%] rounded-2xl rounded-br-md bg-[#E6BC72] px-3.5 py-2 text-[12.5px] font-medium text-[#1C1208]">
+                <div className="max-w-[88%] rounded-2xl rounded-br-md bg-[#E6BC72] px-3.5 py-2 text-[13.5px] leading-[1.55] font-medium text-[#1C1208]">
                   {turn.text}
                 </div>
               </div>
@@ -541,7 +554,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                   </div>
                 )}
 
-                <p className="whitespace-pre-line text-[12px] leading-[1.7] text-[#FFF8EC]">
+                <p className="whitespace-pre-line text-[14px] leading-[1.7] text-[#FFF8EC]">
                   {turn.reply.answer}
                 </p>
 
@@ -824,7 +837,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
               onBlur={() => onEditingChange(false)}
               onChange={(e) => setInput(e.target.value)}
               placeholder="直接问：如“有没有悄悄扣费”或“每周花多少合适”"
-              className="flex-1 rounded-xl border border-white/14 bg-white/[0.06] px-3.5 py-2 text-[12px] text-white placeholder:text-[#A89A88] transition-colors focus:border-[#E6BC72]/65 focus:outline-none"
+              className="flex-1 rounded-xl border border-white/14 bg-white/[0.06] px-3.5 py-2 text-[13.5px] text-white placeholder:text-[#A89A88] transition-colors focus:border-[#E6BC72]/65 focus:outline-none"
             />
             <button
               type="submit"
@@ -858,7 +871,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
             className="pressable fixed right-24 bottom-7 z-30 hidden items-center gap-2 rounded-full border border-[#E6BC72]/40 bg-[#1B1612]/92 px-4 py-2 text-xs font-semibold text-[#E6BC72] shadow-xl hover:bg-[#261F19] lg:inline-flex"
           >
             <PanelRightOpen className="h-4 w-4" />
-            <span>打开微光助手</span>
+            <span>展开微光助手</span>
           </button>
         )}
 

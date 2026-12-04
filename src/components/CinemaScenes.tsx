@@ -97,6 +97,8 @@ const FALLBACK_EXTRA_PERSONAS: Array<{ id: SamplePersonaId; label: string; tagli
   { id: 'family', label: '新手小家', tagline: '菜场烟火 · 周末采购 · 温暖烟火' },
 ];
 
+const SCENE_RESUME_LABELS = ['启封', '四季', '照顾', '足迹', '高光', '留白', '省心', '终幕'] as const;
+
 interface BackdropProps {
   src: string;
   alt: string;
@@ -195,6 +197,7 @@ export interface CinemaScenesProps {
   curationReport?: MemoryCurationReport | null;
   excludedCount?: number;
   chosenMoodLine?: string;
+  resumeSceneIndex?: number | null;
   onOpenCuratorModal?: () => void;
   onToggleMarkSub: (subId: string) => void;
   onDownloadSubsIcs: () => void;
@@ -250,6 +253,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   curationReport = null,
   excludedCount = 0,
   chosenMoodLine = '',
+  resumeSceneIndex = null,
   onOpenCuratorModal,
   onToggleMarkSub,
   onDownloadSubsIcs,
@@ -585,12 +589,21 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                   'linear-gradient(to top, rgba(22, 12, 8, 0.82) 0%, rgba(22, 12, 8, 0.24) 48%, transparent 76%)',
               }}
             />
-            {analysis.practical.dualSourceMerged && (
-              <span className="font-mono-num absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[#174C3A]/90 px-2.5 py-0.5 text-[10px] font-medium text-[#E9FFF5]">
+            {analysis.isSample ? (
+              <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-[#E6BC72]/45 bg-[#171310]/84 px-2.5 py-0.5 text-[10.5px] font-medium text-[#FCE8BA]">
+                <span>示例演示 · 可换真实账单</span>
+              </span>
+            ) : analysis.practical.dualSourceMerged ? (
+              <span className="font-mono-num absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[#174C3A]/92 px-2.5 py-0.5 text-[10.5px] font-medium text-[#E9FFF5]">
                 <Check className="h-3 w-3" />
                 <span>
                   微信 {analysis.practical.wechatCount} + 支付宝 {analysis.practical.alipayCount} 笔已合并
                 </span>
+              </span>
+            ) : (
+              <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[#174C3A]/92 px-2.5 py-0.5 text-[10.5px] font-medium text-[#E9FFF5]">
+                <Check className="h-3 w-3" />
+                <span>你的真实账单 · 仅存本机</span>
               </span>
             )}
             <p className="font-hand absolute right-3.5 bottom-2.5 left-3.5 whitespace-nowrap text-[15px] leading-snug text-[#FFF9EE] sm:text-[17px]">
@@ -663,56 +676,75 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         </div>
 
         {/* Center Emotional Bridge Prose (Connects Loving Yourself + Optimizing Daily Leaks!) */}
-        <p className="stage-reveal-3 relative z-10 px-0.5 text-[12.5px] leading-[1.75] text-[#5C4636] sm:text-[13px]">
+        <p className="stage-reveal-3 relative z-10 px-0.5 text-[14px] leading-[1.7] text-[#4A3528]">
           那些认真照顾自己的瞬间，和不知不觉漏掉的小钱，都在这本慢账里替你好好记着——先看懂生活，再轻盈地把钱花在真正爱自己的地方。
         </p>
 
-        {/* Lower-Center Prominent Hero Import Card + Dual-Track Action Row */}
+        {/* Lower-Center Subordinate Import Card + Single Primary Red Launch CTA */}
         <div className="stage-reveal-4 relative z-10 space-y-2.5">
-          {/* PROMINENT Tactile Local Bill Import Hero Card */}
+          {/* Calm Editorial Local Bill Import Card (zero red-button conflict with primary CTA) */}
           <button
             type="button"
             onClick={onOpenImportDrawer}
             aria-label="导入我的微信或支付宝账单，纯本地不上传"
-            className="pressable group relative flex w-full items-center gap-3 rounded-2xl border-[1.5px] border-dashed border-[#B72621]/58 bg-[#FFFDF8]/95 px-3.5 py-3 text-left shadow-[0_14px_30px_-16px_rgba(140,34,26,0.28)] hover:border-[#B72621] hover:bg-white"
+            className="pressable group relative flex w-full items-center gap-3 rounded-2xl border border-dashed border-[#2A1C12]/24 bg-[#FFFDF8]/92 px-3.5 py-2.5 text-left transition-colors hover:border-[#2A1C12]/52 hover:bg-white"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#B72621]/10 text-[#B72621] transition-colors group-hover:bg-[#B72621] group-hover:text-[#FFF9F0]">
-              <Upload className="h-[18px] w-[18px]" strokeWidth={2.2} />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2A1C12]/8 text-[#4E3A2C] transition-colors group-hover:bg-[#2A1C12] group-hover:text-[#F8F2E4]">
+              <Upload className="h-[17px] w-[17px]" strokeWidth={2.1} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-semibold text-[#2A1C12] sm:text-[14.5px]">
+              <span className="block truncate text-[14px] font-semibold text-[#2A1C12]">
                 {analysis.isSample ? '导入我的微信 / 支付宝账单' : '补导或管理微信 / 支付宝账单'}
               </span>
-              <span className="mt-0.5 block truncate text-[10.5px] text-[#6D5240] sm:text-[11px]">
-                微信 .xlsx + 支付宝 .csv · 纯本地不上传
+              <span className="mt-0.5 block truncate text-[10.5px] text-[#68503E]">
+                微信 .xlsx / 支付宝 .csv · 纯本地不上传
               </span>
             </span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#B72621] px-2.5 py-1 text-[11px] font-semibold text-[#FFF9F0]">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#2A1C12]/24 bg-[#FAF4E8] px-2.5 py-1 text-[11.5px] font-semibold text-[#2A1C12] transition-colors group-hover:border-[#2A1C12] group-hover:bg-[#2A1C12] group-hover:text-[#FCE8BA]">
               <span>{analysis.isSample ? '去导入' : '管理'}</span>
               <ChevronRight className="h-3 w-3" />
             </span>
           </button>
 
-          {/* Dual-Track Launch Bar: Emotional 7-Act Cinema OR Direct Utility Workbench */}
+          {/* Dual-Track Launch Bar: Single Solid Vermilion Primary CTA + Secondary Workbench */}
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={onStartScreening}
-              className="pressable inline-flex items-center justify-center gap-1.5 rounded-full bg-[#B72621] px-3.5 py-3 text-[13px] font-semibold tracking-[0.04em] text-[#FFF9F0] shadow-[0_14px_30px_-10px_rgba(183,38,33,0.52)] hover:bg-[#9B1E1A] sm:text-[13.5px]"
+              className="pressable inline-flex items-center justify-center gap-1.5 rounded-full bg-[#B72621] px-3.5 py-3 text-[13.5px] font-semibold tracking-[0.03em] text-[#FFF9F0] shadow-[0_14px_30px_-10px_rgba(183,38,33,0.48)] hover:bg-[#9B1E1A]"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
-              <span>启封年度放映</span>
+              <span>{analysis.isSample ? '预览示例放映' : '启封我的年度放映'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onGoToScene(6)}
-              className="pressable inline-flex items-center justify-center gap-1.5 rounded-full border border-[#2A1C12]/20 bg-[#FFFDF8]/92 px-3 py-3 text-[12.5px] font-semibold text-[#2A1C12] hover:border-[#174C3A] hover:bg-white hover:text-[#174C3A] sm:text-[13px]"
+              className="pressable inline-flex items-center justify-center gap-1.5 rounded-full border border-[#2A1C12]/20 bg-[#FFFDF8]/92 px-3 py-3 text-[13px] font-semibold text-[#2A1C12] hover:border-[#174C3A] hover:bg-white hover:text-[#174C3A]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-[#174C3A]" />
               <span>直达查账优化台</span>
             </button>
           </div>
+
+          {/* Returning-Visitor Resume Bar (only appears if user previously visited Scenes 2–8) */}
+          {resumeSceneIndex !== null &&
+            resumeSceneIndex >= 1 &&
+            resumeSceneIndex < SCENE_RESUME_LABELS.length && (
+              <button
+                type="button"
+                onClick={() => onGoToScene(resumeSceneIndex)}
+                className="pressable flex w-full items-center justify-between rounded-xl border border-[#2A1C12]/12 bg-[#FFFBF3]/85 px-3 py-2 text-[12px] text-[#4E3A2C] hover:border-[#B72621]/40 hover:text-[#2A1C12]"
+              >
+                <span>
+                  上次看到第 {resumeSceneIndex + 1} 幕「{SCENE_RESUME_LABELS[resumeSceneIndex]}」
+                </span>
+                <span className="inline-flex items-center gap-0.5 font-semibold text-[#B72621]">
+                  <span>继续观看</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            )}
         </div>
       </section>
     );
@@ -1284,7 +1316,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                   )}
                 </h1>
 
-                <p className="mt-1 text-[12.5px] leading-[1.6] text-[#CBD5EA]">
+                <p className="mt-1 text-[14px] leading-[1.68] text-[#DCE5F7]">
                   {fp.stayedRooted ? fp.subtitle : '每次短暂切换坐标，或许是奔赴，或许只是去吹阵新风。'}
                 </p>
               </div>
@@ -2000,7 +2032,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             一分钱也没有花
           </h1>
 
-          <p className="stage-reveal-3 mt-1.5 text-[13px] leading-[1.68] text-[#68513E] [text-wrap:balance]">
+          <p className="stage-reveal-3 mt-1.5 text-[14px] leading-[1.7] text-[#5C4636] [text-wrap:balance]">
             {analysis.practical.dualSourceMerged
               ? '微信 + 支付宝逐日核验，没花钱的日子都留给了自己。'
               : '没有花钱的日子，时间彻底还给了阳光与自己。'}

@@ -86,6 +86,7 @@ interface PersistedUserState {
   customQuietNotes?: Record<string, string>;
   markedSubs?: Record<string, boolean>;
   customFilmTitle?: string | null;
+  lastSceneIndex?: number;
 }
 
 const VALID_PERSONAS: SamplePersonaId[] = ['worker', 'saver', 'wanderer', 'creator', 'family'];
@@ -165,6 +166,12 @@ export default function App() {
   const [customFilmTitle, setCustomFilmTitle] = useState<string | null>(
     initialSaved.customFilmTitle ?? null
   );
+  const [resumeSceneIndex, setResumeSceneIndex] = useState<number | null>(() => {
+    const saved = initialSaved.lastSceneIndex;
+    return typeof saved === 'number' && Number.isInteger(saved) && saved >= 1 && saved <= 7
+      ? saved
+      : null;
+  });
 
   // Agent Companion, Bill Explorer & Finale state
   const [agentDesktopOpen, setAgentDesktopOpen] = useState(true);
@@ -292,18 +299,30 @@ export default function App() {
     // Only persist sample-mode preferences; real-bill session state stays strictly in volatile memory
     if (!isSample) return;
     try {
+      const persistedScene =
+        sceneIndex > 0 ? sceneIndex : resumeSceneIndex !== null ? resumeSceneIndex : undefined;
       const payload: PersistedUserState = {
         samplePersona,
         glimmers,
         customQuietNotes,
         markedSubs,
         customFilmTitle,
+        lastSceneIndex: persistedScene,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors in private browsing
     }
-  }, [isSample, samplePersona, glimmers, customQuietNotes, markedSubs, customFilmTitle]);
+  }, [
+    isSample,
+    samplePersona,
+    glimmers,
+    customQuietNotes,
+    markedSubs,
+    customFilmTitle,
+    sceneIndex,
+    resumeSceneIndex,
+  ]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -417,6 +436,7 @@ export default function App() {
         cinemaAudio.playSceneChime();
       }
       setSceneIndex(clamped);
+      if (clamped > 0) setResumeSceneIndex(null);
       if (clamped === totalScenes - 1) setAutoPlay(false);
     },
     [
@@ -1419,6 +1439,7 @@ export default function App() {
         curationReport={activeCurationReport}
         excludedCount={excludedMerchantSet.size}
         chosenMoodLine={chosenMoodLine}
+        resumeSceneIndex={idx === 0 ? resumeSceneIndex : null}
         onOpenCuratorModal={handleOpenCuratorModal}
         onToggleMarkSub={handleToggleMarkSub}
         onDownloadSubsIcs={handleDownloadSubsIcs}
@@ -1600,10 +1621,10 @@ export default function App() {
               aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
             >
               <span
-                className={`text-[11px] tracking-[0.08em] transition-opacity ${
+                className={`text-[11.5px] tracking-[0.08em] transition-opacity ${
                   active
                     ? 'font-medium text-[#E6BC72] opacity-100'
-                    : 'text-[#E4D8C6]/60 opacity-55 group-hover:opacity-100'
+                    : 'text-[#D8CBB8] opacity-75 group-hover:opacity-100'
                 }`}
               >
                 {sc.shortLabel}
@@ -1612,13 +1633,13 @@ export default function App() {
                 className={`block rounded-full transition-transform duration-200 ${
                   active
                     ? 'h-2.5 w-2.5 scale-110 bg-[#E6BC72]'
-                    : 'h-1.5 w-1.5 bg-white/35 group-hover:scale-125 group-hover:bg-white/80'
+                    : 'h-1.5 w-1.5 bg-[#D8CBB8]/55 group-hover:scale-125 group-hover:bg-white/90'
                 }`}
               />
             </button>
           );
         })}
-        <p className="mt-3 text-[10px] tracking-[0.06em] text-white/38">
+        <p className="mt-3 text-[10.5px] tracking-[0.06em] text-[#C8B9A6]">
           滚轮 / ↑↓ 翻页 · 空格连播
         </p>
       </aside>

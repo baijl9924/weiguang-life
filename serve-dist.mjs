@@ -375,6 +375,111 @@ ${query}
       return trimmed;
     },
   },
+  'director-brief': {
+    maxTokens: 1100,
+    temperature: 0.6,
+    system:
+      '你是个人年度生活报告智能体「微光」的 AI 导演兼私人财务顾问。语气温暖克制、有中国日常烟火气、绝不说教、绝不官腔、绝不编造账单里没有的数字。你会收到一份已通过正则屏蔽敏感号段（银行卡/手机号/身份证/邮箱/长订单号）的真实年度账单摘要，请一次性输出严格合法的纯 JSON 对象（禁止 Markdown 代码块包裹），覆盖开场洞察、专属片名、7 幕导演手记、省心诊断行动、终幕寄语与 3 个最贴合这本账单的追问。',
+    buildUserPrompt: (payload) => {
+      const ledgerSummary = scrubServerPii(payload?.ledgerSummary).slice(0, 2800);
+      const extraSignals = scrubServerPii(payload?.extraSignals).slice(0, 900);
+      if (!ledgerSummary || !ledgerSummary.includes('全年总支出：')) {
+        return null;
+      }
+      return `以下内容已通过正则屏蔽敏感号段，仅用于当次生成年度导演手记与体检建议（不落库）：
+
+<<<LEDGER_SUMMARY>>>
+${ledgerSummary}
+<<<END_LEDGER>>>
+
+<<<EXTRA_SIGNALS>>>
+${extraSignals || '无'}
+<<<END_SIGNALS>>>
+
+请严格返回合法 JSON（所有数字、店名、城市必须忠于上方真实账单）：
+{
+  "openingHook": "28~48字：一针见血且有温度的首页开场白，融入真实高频店或反差数字",
+  "filmTitle": "《4~9字量身定制电影片名》",
+  "filmSubtitle": "14~26字：轻盈诗意的片名副题",
+  "personaSummary": "36~62字：精准概括这本账单背后的消费性格与生活状态",
+  "sceneNotes": {
+    "seasons": "28~48字：点评四季花销节律与转折",
+    "favorite": "28~48字：解读为什么总反复推开偏爱老店的门",
+    "midnight": "28~48字：结合深夜消费星期与最晚一单给出共情与微关怀",
+    "wander": "28~48字：点评常驻城市与跨城走动的生活半径",
+    "milestones": "28~48字：结合初遇体验或久违重逢写一句生活感悟",
+    "highlight": "28~48字：肯定最舍得投入的高光犒赏背后的自我照顾",
+    "quiet": "28~48字：结合零消费留白天数写一句松弛感评语"
+  },
+  "optimizeDiagnosis": {
+    "headline": "16~30字：这本账单最值得先动手的一句话诊断",
+    "actions": [
+      { "title": "8~14字具体动作", "detail": "20~42字点出具体续费/扣重/预算建议", "impactTag": "如 年省¥468 或 核对¥36", "kind": "subs" },
+      { "title": "8~14字具体动作", "detail": "20~42字具体建议", "impactTag": "如 周留¥230", "kind": "budget" },
+      { "title": "8~14字具体动作", "detail": "20~42字具体建议", "impactTag": "如 护胃少熬夜", "kind": "late-night" }
+    ]
+  },
+  "whisper": "55~82字：印在终幕热敏小票底部的高度个性化温柔寄语",
+  "careNote": "35~55字：轻松善意的续费或作息提醒",
+  "proactiveQuestions": [
+    "14~28字：针对这本账单痛点的第1个具体追问（可直接带店名/月份）",
+    "14~28字：针对这本账单的第2个具体追问",
+    "14~28字：针对这本账单的第3个具体追问"
+  ]
+}`;
+    },
+    postValidate: (rawContent) => {
+      const m = String(rawContent || '').match(/\{[\s\S]*\}/);
+      if (!m) return null;
+      const parsed = JSON.parse(m[0]);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+      const openingHook = str(parsed.openingHook, 80);
+      const sn = parsed.sceneNotes && typeof parsed.sceneNotes === 'object' ? parsed.sceneNotes : {};
+      const od = parsed.optimizeDiagnosis && typeof parsed.optimizeDiagnosis === 'object' ? parsed.optimizeDiagnosis : {};
+      const validKinds = new Set(['subs', 'duplicates', 'budget', 'late-night', 'general']);
+      const actions = Array.isArray(od.actions)
+        ? od.actions
+            .slice(0, 3)
+            .map((a) => ({
+              title: str(a?.title, 24),
+              detail: str(a?.detail, 72),
+              impactTag: str(a?.impactTag, 18),
+              kind: validKinds.has(a?.kind) ? a.kind : 'general',
+            }))
+            .filter((a) => a.title && a.detail)
+        : [];
+      const proactiveQuestions = Array.isArray(parsed.proactiveQuestions)
+        ? parsed.proactiveQuestions
+            .map((q) => str(q, 48))
+            .filter(Boolean)
+            .slice(0, 3)
+        : [];
+      if (!openingHook && !str(parsed.whisper, 140)) return null;
+      return JSON.stringify({
+        openingHook,
+        filmTitle: str(parsed.filmTitle, 24),
+        filmSubtitle: str(parsed.filmSubtitle, 48),
+        personaSummary: str(parsed.personaSummary, 100),
+        sceneNotes: {
+          seasons: str(sn.seasons, 84),
+          favorite: str(sn.favorite, 84),
+          midnight: str(sn.midnight, 84),
+          wander: str(sn.wander, 84),
+          milestones: str(sn.milestones, 84),
+          highlight: str(sn.highlight, 84),
+          quiet: str(sn.quiet, 84),
+        },
+        optimizeDiagnosis: {
+          headline: str(od.headline, 48),
+          actions,
+        },
+        whisper: str(parsed.whisper, 140),
+        careNote: str(parsed.careNote, 110),
+        proactiveQuestions,
+      });
+    },
+  },
   polish: {
     maxTokens: 320,
     temperature: 0.45,

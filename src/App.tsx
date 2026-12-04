@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
+  AiDirectorBrief,
   BillExplorerFilter,
   BillRecord,
   GlimmerNote,
@@ -23,6 +24,11 @@ import {
   parseNaturalQuickInput,
   requestGentleRefinement,
 } from './engine/aiCompanion';
+import {
+  buildLocalDirectorBrief,
+  buildSceneDeepDivePrompt,
+  requestAiDirectorBrief,
+} from './engine/aiDirector';
 import {
   curateMemoriesLocally,
   curateMemoriesWithCloudAi,
@@ -63,6 +69,7 @@ import {
 import { CinemaScenes } from './components/CinemaScenes';
 import { CinemaInterlude } from './components/CinemaInterlude';
 import { AgentCopilotPanel } from './components/AgentCopilotPanel';
+import { EntryGatewayModal } from './components/EntryGatewayModal';
 import { type ParticleTheme } from './components/CinemaParticles';
 const SeasonLedgerSheet = lazy(() => import('./components/SeasonLedgerSheet').then((m) => ({ default: m.SeasonLedgerSheet })));
 const BillExplorerSheet = lazy(() => import('./components/BillExplorerSheet').then((m) => ({ default: m.BillExplorerSheet })));
@@ -196,11 +203,19 @@ export default function App() {
   const [aiCareNote, setAiCareNote] = useState<string | undefined>(undefined);
   const [aiLoading, setAiLoading] = useState(false);
 
-  // Overlays, Darkroom Developing Ceremony, Cloud AI Curator & input lock
+  // Overlays, Opening Entry Gateway, Darkroom Developing Ceremony, Cloud AI Director & input lock
+  const [gatewayOpen, setGatewayOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'glimmer' | 'import' | 'privacy'>('import');
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const [developingOpen, setDevelopingOpen] = useState(false);
+  const [developingMode, setDevelopingMode] = useState<'sample' | 'real'>('sample');
+  const [developingAutoAdvance, setDevelopingAutoAdvance] = useState(true);
+  const [developingTargetScene, setDevelopingTargetScene] = useState<0 | 1>(0);
+  const [developingLedgerLabel, setDevelopingLedgerLabel] = useState<string>('');
+  const [cloudDirectorBrief, setCloudDirectorBrief] = useState<AiDirectorBrief | null>(null);
+  const [directorLoading, setDirectorLoading] = useState(false);
+  const [pendingAgentPrompt, setPendingAgentPrompt] = useState<{ id: number; text: string } | null>(null);
   const [curatorModalOpen, setCuratorModalOpen] = useState(false);
   const [allowCloudCurator, setAllowCloudCurator] = useState(true);
   const [curatingAi, setCuratingAi] = useState(false);
@@ -238,6 +253,7 @@ export default function App() {
 
   const totalScenes = CINEMA_SCENES.length;
   const interactionLocked =
+    gatewayOpen ||
     drawerOpen ||
     ledgerSheetOpen ||
     billExplorerOpen ||
@@ -875,20 +891,28 @@ export default function App() {
     const started = cinemaAudio.start();
     setSoundOn(started);
     setAutoPlay(false);
-    // Sample mode skips darkroom overlay and enters Act 2 immediately; real imported bills show crisp 1s darkroom ritual!
+    // Sample mode enters Act 2 directly (import animation already played on gateway/persona pick); real bills show darkroom ritual!
     if (isSample) {
       triggerSceneTransition(1, true);
       return;
     }
+    setDevelopingMode('real');
+    setDevelopingAutoAdvance(false);
+    setDevelopingTargetScene(1);
+    setDevelopingLedgerLabel(sourceLabel);
     setDevelopingOpen(true);
     void runAiMemoryCuration(effectiveRecords, privacyMode === 'ai-summary' && allowCloudCurator);
-  }, [isSample, triggerSceneTransition, effectiveRecords, privacyMode, allowCloudCurator, runAiMemoryCuration]);
+  }, [isSample, sourceLabel, triggerSceneTransition, effectiveRecords, privacyMode, allowCloudCurator, runAiMemoryCuration]);
 
   const handleFinishDeveloping = useCallback(() => {
     setDevelopingOpen(false);
     setAutoPlay(false);
-    triggerSceneTransition(1, true);
-  }, [triggerSceneTransition]);
+    if (developingTargetScene === 1) {
+      triggerSceneTransition(1, true);
+    } else {
+      goToScene(0);
+    }
+  }, [developingTargetScene, triggerSceneTransition, goToScene]);
 
   const handleToggleCloudCurator = useCallback(
     (allow: boolean) => {
@@ -1026,29 +1050,59 @@ export default function App() {
     [effectiveRecords, analysis.dateEnd, showToast]
   );
 
-  // Gate auto-whisper curation by primitive ledger fingerprint so toggling subs or notes never triggers redundant AI calls
+  // Unified Cloud AI Director Brief (generates openingHook, 7 scene notes, optimizeDiagnosis, filmTitle, whisper & 3 proactive questions in 1 fast call!)
   const analysisRef = useRef(analysis);
   analysisRef.current = analysis;
+  const effectiveRecordsRef = useRef(effectiveRecords);
+  effectiveRecordsRef.current = effectiveRecords;
+  const markedSubsRef = useRef(markedSubs);
+  markedSubsRef.current = markedSubs;
   const whisperFingerprint = `${isSample ? samplePersona : 'real'}:${analysis.totalRecords}:${Math.round(analysis.practical.totalSpend)}:${analysis.dateStart}:${analysis.dateEnd}`;
 
+  const localDirectorBrief = useMemo(
+    () => buildLocalDirectorBrief(analysis, effectiveRecords, samplePersona),
+    [analysis, effectiveRecords, samplePersona]
+  );
+  const activeDirectorBrief = cloudDirectorBrief || localDirectorBrief;
+
   useEffect(() => {
-    if (privacyMode !== 'ai-summary' || !aiAvailable) return;
+    setCloudDirectorBrief(null);
+    if (privacyMode !== 'ai-summary' || !aiAvailable) {
+      setDirectorLoading(false);
+      return;
+    }
+    const controller = new AbortController();
     let cancelled = false;
+    setDirectorLoading(true);
     setAiLoading(true);
-    requestGentleRefinement(analysisRef.current, 'ai-summary')
-      .then((res) => {
+    requestAiDirectorBrief(
+      analysisRef.current,
+      effectiveRecordsRef.current,
+      markedSubsRef.current,
+      'ai-summary',
+      samplePersona,
+      controller.signal
+    )
+      .then((brief) => {
         if (!cancelled) {
-          setAiWhisper(res.whisper);
-          setAiCareNote(res.careNote);
+          if (brief.source === 'cloud') {
+            setCloudDirectorBrief(brief);
+            setAiWhisper(brief.whisper);
+            setAiCareNote(brief.careNote);
+          }
         }
       })
       .finally(() => {
-        if (!cancelled) setAiLoading(false);
+        if (!cancelled) {
+          setDirectorLoading(false);
+          setAiLoading(false);
+        }
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [whisperFingerprint, privacyMode, aiAvailable]);
+  }, [whisperFingerprint, privacyMode, aiAvailable, samplePersona]);
 
   // Scene 1 gentle in-page four-season auto-cruise (3.8s per season, never forces jump to Scene 2)
   useEffect(() => {
@@ -1284,14 +1338,51 @@ export default function App() {
       setCustomFilmTitle(null);
       setAiWhisper(null);
       setAiCareNote(undefined);
+      setCloudDirectorBrief(null);
       setCloudCurationReport(null);
       setRestoredMerchants({});
       setActiveSeason('spring');
       const meta = SAMPLE_PERSONAS.find((p) => p.id === persona);
+      setGatewayOpen(false);
+      goToScene(0);
+      setDevelopingMode('sample');
+      setDevelopingAutoAdvance(true);
+      setDevelopingTargetScene(0);
+      setDevelopingLedgerLabel(meta ? `${meta.label} · ${meta.city}` : persona);
+      setDevelopingOpen(true);
       showToast(`已切换生活原型：${meta?.label || persona}`);
     },
-    [showToast]
+    [goToScene, showToast]
   );
+
+  const handleOpenEntryGateway = useCallback(() => {
+    setAutoPlay(false);
+    setGatewayOpen(true);
+  }, []);
+
+  const handleGatewayChooseOwnImport = useCallback(() => {
+    setGatewayOpen(false);
+    setDrawerTab('import');
+    setDrawerOpen(true);
+  }, []);
+
+  const handleDeepDiveScene = useCallback(
+    (idx: number) => {
+      setAutoPlay(false);
+      const prompt = buildSceneDeepDivePrompt(idx, analysisRef.current);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setAgentMobileOpen(true);
+      } else {
+        setAgentDesktopOpen(true);
+      }
+      setPendingAgentPrompt({ id: Date.now(), text: prompt });
+    },
+    []
+  );
+
+  const handleConsumePendingPrompt = useCallback(() => {
+    setPendingAgentPrompt(null);
+  }, []);
 
   const handleToggleMarkSub = useCallback((subId: string) => {
     setMarkedSubs((prev) => ({ ...prev, [subId]: !prev[subId] }));
@@ -1336,9 +1427,10 @@ export default function App() {
         setCloudCurationReport(null);
         setAiWhisper(null);
         setAiCareNote(undefined);
-        showToast('已切换为纯本地模式（账单零上传，已关闭云端审片）');
+        showToast('已切换为纯本地离线模式（0 联网，已关闭云端 AI 分析）');
       } else {
-        showToast('已开启本地双向脱敏润色模式（商户与金额 0 明文外发）');
+        setAllowCloudCurator(true);
+        showToast('已开启正则脱敏 AI 深度分析（自动挡住银行卡/手机号/单号）');
         setAiLoading(true);
         requestGentleRefinement(analysis, 'ai-summary')
           .then((res) => {
@@ -1411,11 +1503,12 @@ export default function App() {
     ]
   );
 
-  const effectiveWhisper = aiWhisper || analysis.defaultWhisper;
+  const effectiveWhisper = aiWhisper || activeDirectorBrief.whisper || analysis.defaultWhisper;
+  const effectiveCareNote = aiCareNote || activeDirectorBrief.careNote;
   const effectiveFilmTitle =
     customFilmTitle && customFilmTitle.trim().length >= 2
       ? customFilmTitle.trim()
-      : analysis.annualFilm.filmTitle;
+      : activeDirectorBrief.filmTitle || analysis.annualFilm.filmTitle;
   const currentSceneSpec = schedule.scenes[sceneIndex];
   const rawSubDurationMs =
     currentSceneSpec?.subDurations[autoSubIndex] ?? currentSceneSpec?.subDurations[0] ?? 2600;
@@ -1446,7 +1539,7 @@ export default function App() {
         currentSubDurationMs={isActiveSlot ? currentSubDurationMs : 2400}
         interludeActive={false}
         whisper={effectiveWhisper}
-        aiCareNote={aiCareNote}
+        aiCareNote={effectiveCareNote}
         aiLoading={aiLoading}
         privacyMode={privacyMode}
         aiAvailable={aiAvailable}
@@ -1457,6 +1550,10 @@ export default function App() {
         excludedCount={excludedMerchantSet.size}
         chosenMoodLine={chosenMoodLine}
         resumeSceneIndex={idx === 0 ? resumeSceneIndex : null}
+        directorBrief={activeDirectorBrief}
+        directorLoading={directorLoading}
+        onOpenEntryGateway={handleOpenEntryGateway}
+        onDeepDiveScene={handleDeepDiveScene}
         onOpenCuratorModal={handleOpenCuratorModal}
         onOpenMobileAgent={handleOpenMobileAgent}
         onToggleMarkSub={handleToggleMarkSub}
@@ -1587,9 +1684,14 @@ export default function App() {
 
           <ReportDevelopingOverlay
             open={developingOpen}
+            mode={developingMode}
+            ledgerLabel={developingLedgerLabel}
             analysis={analysis}
             curating={curatingAi}
             curationReport={activeCurationReport}
+            directorBrief={activeDirectorBrief}
+            directorLoading={directorLoading}
+            autoAdvance={developingAutoAdvance}
             allowCloudCurator={allowCloudCurator}
             chosenMoodLine={chosenMoodLine}
             onToggleCloudCurator={handleToggleCloudCurator}
@@ -1611,6 +1713,11 @@ export default function App() {
           samplePersona={samplePersona}
           desktopOpen={agentDesktopOpen}
           mobileOpen={agentMobileOpen}
+          directorBrief={activeDirectorBrief}
+          directorLoading={directorLoading}
+          ledgerResetKey={whisperFingerprint}
+          pendingPrompt={pendingAgentPrompt}
+          onConsumePendingPrompt={handleConsumePendingPrompt}
           mutations={agentMutations}
           onToggleDesktop={handleToggleDesktopAgent}
           onCloseMobile={handleCloseMobileAgent}
@@ -1665,6 +1772,14 @@ export default function App() {
         </p>
       </aside>
 
+      <EntryGatewayModal
+        open={gatewayOpen}
+        activePersona={samplePersona}
+        onSelectPersona={handleSelectPersona}
+        onChooseOwnImport={handleGatewayChooseOwnImport}
+        onDismiss={() => setGatewayOpen(false)}
+      />
+
       {ledgerSheetOpen && (
           <Suspense fallback={null}>
           <SeasonLedgerSheet
@@ -1707,6 +1822,10 @@ export default function App() {
         onStartScreening={() => {
           setDrawerOpen(false);
           goToScene(0);
+          setDevelopingMode('real');
+          setDevelopingAutoAdvance(false);
+          setDevelopingTargetScene(1);
+          setDevelopingLedgerLabel(sourceLabel);
           setDevelopingOpen(true);
         }}
         onOpenBillExplorer={() => {

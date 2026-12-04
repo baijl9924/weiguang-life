@@ -67,6 +67,19 @@ export function normalizeMerchant(raw: string): string {
     .trim() || raw.trim();
 }
 
+const ALIPAY_CHANNEL_RE =
+  /(京东|淘宝|天猫|网易严选|12306|铁路|航空|酒店|民宿|度假|物业|水电|燃气|话费|联通|移动|电信|医疗|医院|药房|口腔|体检|影视|网盘|云端|云相册|AI|素材|山姆|盒马|迪卡侬|富士|优衣库|北欧|家电|母婴生活馆|随礼|体检)/i;
+
+function inferSampleSource(merchant: string, category: string, id: string): 'wechat' | 'alipay' {
+  if (ALIPAY_CHANNEL_RE.test(merchant) || /(数字订阅|旅行游玩|跨城出行|居家缴费|医疗健康|悦己好物)/.test(category)) {
+    return 'alipay';
+  }
+  // Natural Chinese payment habit mix (~65% WeChat for daily street food/coffee/commute, ~35% Alipay)
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  return hash % 5 === 0 ? 'alipay' : 'wechat';
+}
+
 function rec(
   id: string,
   date: string,
@@ -74,7 +87,8 @@ function rec(
   merchant: string,
   item: string,
   category: string,
-  amount: number
+  amount: number,
+  sourceOverride?: 'wechat' | 'alipay'
 ): BillRecord {
   return {
     id,
@@ -85,7 +99,7 @@ function rec(
     item,
     category,
     amount,
-    source: 'sample',
+    source: sourceOverride ?? inferSampleSource(merchant, category, id),
   };
 }
 
@@ -283,12 +297,17 @@ function buildRealisticSampleLedger(): BillRecord[] {
     }
   }
 
-  // Realistic occasional seasonal big-ticket items (makes Top 3 & Monthly Spikes super relatable!)
+  // Realistic occasional seasonal big-ticket & real-life milestones (makes Top 3, Monthly Spikes & AI Diagnosis super relatable!)
   curated.push(
-    rec('sb-01', '2026-03-14', '15:20', '优衣库春季衣橱', '风衣与通勤衬衫三件', '悦己好物', 899.0),
-    rec('sb-02', '2026-06-18', '20:15', '京东自营数码馆', '主动降噪蓝牙耳机', '悦己好物', 1499.0),
-    rec('sb-03', '2026-07-14', '19:40', '上海迪士尼周边酒店', '夏日乐园住宿两晚', '旅行游玩', 1680.0),
-    rec('sb-04', '2026-11-11', '21:05', '山姆会员家庭补给', '冬日暖被与坚果礼盒', '生活日用', 926.0)
+    rec('sb-00', '2026-01-25', '15:10', '成都爱康口腔诊所', '年度洗牙与口腔检查', '医疗健康', 228.0, 'alipay'),
+    rec('sb-01', '2026-03-14', '15:20', '优衣库春季衣橱', '风衣与通勤衬衫三件', '悦己好物', 899.0, 'alipay'),
+    rec('sb-01b', '2026-05-02', '11:40', '成都人民公园鹤鸣茶社', '盖碗竹叶青与葵花籽', '餐饮美食', 42.0, 'wechat'),
+    rec('sb-01c', '2026-05-16', '12:05', '老同学婚礼随礼', '大学室友成都草坪婚礼礼金', '人情往来', 600.0, 'wechat'),
+    rec('sb-02', '2026-06-18', '20:15', '京东自营数码馆', '主动降噪蓝牙耳机', '悦己好物', 1499.0, 'alipay'),
+    rec('sb-03', '2026-07-14', '19:40', '上海迪士尼周边酒店', '夏日乐园住宿两晚', '旅行游玩', 1680.0, 'alipay'),
+    rec('sb-03b', '2026-09-19', '16:30', '顺丰冷链中秋寄家', '寄回洛阳老家月饼与猕猴桃', '人情往来', 318.0, 'wechat'),
+    rec('sb-04', '2026-11-11', '21:05', '山姆会员家庭补给', '冬日暖被与坚果礼盒', '生活日用', 926.0, 'alipay'),
+    rec('sb-05', '2026-11-28', '14:15', '成都玉林路胶片照相馆', '给自己拍一张年末纪念肖像', '兴趣体验', 198.0, 'wechat')
   );
 
   return curated.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
@@ -299,36 +318,123 @@ export const SAMPLE_BILL_RECORDS: BillRecord[] = buildRealisticSampleLedger();
 export interface SamplePersonaMeta {
   id: SamplePersonaId;
   label: string;
+  city: string;
+  roleTag: string;
   tagline: string;
+  storyHook: string;
+  highlights: [string, string, string];
+  accentHex: string;
+  featuredQuestions: [string, string, string];
 }
 
 export const SAMPLE_PERSONAS: SamplePersonaMeta[] = [
-  { id: 'worker', label: '独居打工人', tagline: '成都常驻 · 深夜热汤 · 跨 3 城' },
-  { id: 'saver', label: '攒钱毕业生', tagline: '杭州安居 · 66 天留白 · 极简清爽' },
-  { id: 'wanderer', label: '漫游美食家', tagline: '上海出发 · 逛吃 5 城 · 咖啡控' },
-  { id: 'creator', label: '深夜创作者', tagline: '北京亮灯 · 凌晨灵感 · 4 项工具订阅' },
-  { id: 'family', label: '新手小家', tagline: '苏州烟火 · 吐司满屋 · 亲子慢游' },
+  {
+    id: 'worker',
+    label: '独居打工人',
+    city: '成都',
+    roleTag: '27岁 · 互联网运营',
+    tagline: '成都常驻 · 周三深夜热汤 · 跨 3 城透气',
+    storyHook: '平时靠楼下冰咖和清晨热豆浆撑起工作日，一到周三加班就靠便利店夜宵兜底，还悄悄漏了 3 个续费与 1 笔重复扣款。',
+    highlights: ['微信+支付宝双源', '3 项隐形续费 + 1 笔扣重', '跨 3 城 · 30 天留白'],
+    accentHex: '#B72621',
+    featuredQuestions: [
+      '帮我总结一下我今年的花钱风格，周三深夜是不是破防最多？',
+      '钱都花哪了？顺便揪出悄悄扣费和 8 月那笔疑似扣重',
+      '下个月想轻轻松松省出 500 块，每周自由预算留多少合适？',
+    ],
+  },
+  {
+    id: 'saver',
+    label: '攒钱毕业生',
+    city: '杭州',
+    roleTag: '23岁 · 毕业第一年',
+    tagline: '杭州安居 · 60+ 天零消费留白 · 极简清爽',
+    storyHook: '租房第一年把每笔饭钱算得清清楚楚，靠老张片儿川与员工食堂攒下底气，却也会在发薪日给爸妈寄礼、去西湖划船。',
+    highlights: ['微信+支付宝双源', '60+ 天极简零消费', '2 项月扣 + 1 笔误扣'],
+    accentHex: '#175B43',
+    featuredQuestions: [
+      '我已经够省了吗？帮我点评今年的克制感和还能松绑的开销',
+      '查一下我有没有忘关的自动续费，或者吃饭时多扫了一次的重复扣款',
+      '如果明年想攒出一趟 2500 元看海旅行，每周饮食怎么分配最舒服？',
+    ],
+  },
+  {
+    id: 'wanderer',
+    label: '漫游美食家',
+    city: '上海',
+    roleTag: '30岁 · 广告策划',
+    tagline: '上海出发 · 逛吃 5 城 · 梧桐咖啡控',
+    storyHook: '工作日一杯梧桐巷手冲续命，一逢假期就飞大理、厦门、西安、青岛、重庆；花得痛快，但咖啡与酒馆悄悄推高了弹性开销。',
+    highlights: ['微信+支付宝双源', '全年飞 5 城逛吃', '3 项会员 + 咖啡重扣'],
+    accentHex: '#2563EB',
+    featuredQuestions: [
+      '我这一年在咖啡、酒馆和 5 城旅行分别花了多少？值不值？',
+      '帮我核对 9 月咖啡那笔疑似重复扣款，顺便盘点全部自动续费',
+      '不想牺牲每年旅行，下个月从日常吃喝里怎么无痛挤出机票钱？',
+    ],
+  },
+  {
+    id: 'creator',
+    label: '深夜创作者',
+    city: '北京',
+    roleTag: '28岁 · 独立设计师',
+    tagline: '北京亮灯 · 凌晨 01:18 拉面 · 4 项工具订阅',
+    storyHook: '在胡同黑胶咖啡厅推门 32 次，也在阿那亚和景德镇闭关找灵感；4 个 AI/素材订阅连扣一整年，凌晨赶稿靠热汤面续命。',
+    highlights: ['微信+支付宝双源', '4 项高额创作订阅', '凌晨 01:18 亮灯切片'],
+    accentHex: '#8B5CF6',
+    featuredQuestions: [
+      '我这 4 个 AI 和素材订阅一年烧了多少钱？哪些最该先砍？',
+      '结合我的凌晨下单记录和北京胡同咖啡，总结我今年的创作节律',
+      '帮我查 9 月 16 日深夜热面馆那笔连扣，顺便算下月每周预算',
+    ],
+  },
+  {
+    id: 'family',
+    label: '新手小家',
+    city: '苏州',
+    roleTag: '31岁 · 新手三口',
+    tagline: '苏州烟火 · 吐司满屋 38 次 · 亲子慢游',
+    storyHook: '清晨 38 次推开巷口吐司房，周末推婴儿车去西湖与东钱湖吹风；柴米油盐和母婴囤货里藏着 2 笔重复扣款与 3 项家庭月卡。',
+    highlights: ['微信+支付宝双源', '2 笔盒马/母婴重扣', '38 次早餐 + 亲子双城'],
+    accentHex: '#C2592A',
+    featuredQuestions: [
+      '帮我揪出盒马和母婴屋那两笔重复扣款，顺便查 3 项家庭续费',
+      '拆一下我们小家每月「柴米油盐+母婴」刚性底线和弹性空间',
+      '总结我们三口之家这一年的烟火气，给下个月一条不降生活质感的省钱建议',
+    ],
+  },
 ];
 
 function buildSaverSampleLedger(): BillRecord[] {
   const base: BillRecord[] = [
     rec('sv-01', '2026-01-12', '12:15', '学校南门手抓饼摊', '加蛋里脊手抓饼', '餐饮美食', 9.0),
     rec('sv-02', '2026-01-18', '19:40', '杭州地铁通卡', '周末去西湖散步', '日常通勤', 5.0),
-    rec('sv-03', '2026-02-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
-    rec('sv-04', '2026-03-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
+    rec('sv-02b', '2026-01-30', '20:10', '京东自营健康馆', '发薪日给爸妈买颈椎按摩仪', '人情往来', 369.0, 'alipay'),
+    rec('sv-03', '2026-02-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
+    rec('sv-04', '2026-03-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
     rec('sv-05', '2026-03-20', '16:10', '青禾独立书店', '二手社科书两本', '书店文创', 42.0),
-    rec('sv-06', '2026-04-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
+    rec('sv-06', '2026-04-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
     rec('sv-07', '2026-04-22', '15:30', '植物园春季赏花门票', '独自逛郁金香展', '休闲门票', 30.0),
-    rec('sv-08', '2026-05-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
-    rec('sv-09', '2026-06-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
+    rec('sv-07b', '2026-05-03', '16:40', '杭州西湖龙井茶村骑行', '租山地车沿茅家埠骑行', '兴趣体验', 48.0, 'wechat'),
+    rec('sv-08', '2026-05-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
+    rec('sv-08b', '2026-06-01', '19:25', '杭州绿茶餐厅(龙井店)', '转正考核通过和室友庆祝', '餐饮美食', 168.0, 'wechat'),
+    rec('sv-09', '2026-06-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
+    rec('sv-09b', '2026-06-18', '21:10', '网易严选生活馆', '一人食铸铁小炖锅与电饭煲', '生活日用', 259.0, 'alipay'),
     rec('sv-10', '2026-06-18', '21:15', '巷尾沙县小吃', '蒸饺与炖罐', '餐饮美食', 18.0),
-    rec('sv-11', '2026-07-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
+    rec('sv-11', '2026-07-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
+    rec('sv-11b', '2026-07-23', '22:48', '杭州深夜便利店(文三路)', '改简历与项目复盘后的热关东煮', '便利夜宵', 19.5, 'wechat'),
     rec('sv-12', '2026-08-05', '17:20', '杭州市西湖游船码头', '夏末看日落手划船', '休闲门票', 75.0),
-    rec('sv-13', '2026-09-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
-    rec('sv-14', '2026-10-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
+    rec('sv-12b', '2026-08-19', '22:36', '巷尾沙县小吃', '加班晚归的飘香拌面与扁肉', '便利夜宵', 22.0, 'wechat'),
+    rec('sv-13', '2026-09-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
+    rec('sv-14', '2026-10-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
     rec('sv-15', '2026-10-24', '14:40', '青禾独立书店', '秋日笔记本与钢笔墨水', '书店文创', 38.0),
-    rec('sv-16', '2026-11-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0),
+    rec('sv-16', '2026-11-11', '09:00', '网盘会员自动续费', '连续包月存储', '数字订阅', 19.0, 'alipay'),
     rec('sv-17', '2026-11-28', '18:30', '手工花艺鲜花铺', '给自己买一束洋桔梗', '鲜花绿植', 29.0),
+    // Subtle 2nd subscription (reading audio monthly card) + 1 realistic duplicate lunch swipe
+    ...['03', '04', '05', '06', '07', '08', '09', '10', '11'].map((m, idx) =>
+      rec(`sv-sub2-${idx}`, `2026-${m}-15`, '09:05', '听书阅读月卡自动续费', '通勤听书连续包月', '数字订阅', 15.0, 'wechat')
+    ),
+    rec('sv-dup-1', '2026-08-06', '12:22', '老张片儿川面馆', '招牌雪菜肉丝片儿川', '餐饮美食', 16.0, 'wechat'),
   ];
   // 18 visits to cozy campus/neighborhood noodle shop
   const months = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'];
@@ -394,23 +500,27 @@ function buildWandererSampleLedger(): BillRecord[] {
     rec('wd-21', '2026-10-16', '00:26', '深夜精酿汉堡铺', '跨夜加完班吃和牛汉堡', '便利夜宵', 74.0),
     rec('wd-22', '2026-11-05', '09:00', '黑胶音乐VIP连续包月', '无损音质包月', '数字订阅', 18.0),
     rec('wd-23', '2026-11-22', '15:50', '上海静安手冲咖啡室', '冬日肉桂Dirty与巴斯克', '餐饮美食', 54.0),
-    // Streaming sub #2
+    // Streaming sub #2 & #3 (photo cloud sub)
     ...['03', '04', '05', '06', '07', '08', '09', '10', '11'].map((m, idx) =>
-      rec(`wd-s2-${idx}`, `2026-${m}-10`, '09:30', '影视超清会员自动续费', '连续包月会员', '数字订阅', 28.0)
+      rec(`wd-s2-${idx}`, `2026-${m}-10`, '09:30', '影视超清会员自动续费', '连续包月会员', '数字订阅', 28.0, 'alipay')
+    ),
+    ...['04', '05', '06', '07', '08', '09', '10', '11'].map((m, idx) =>
+      rec(`wd-s3-${idx}`, `2026-${m}-19`, '09:10', '影像云盘空间连续包月', '200GB 旅拍原图备份', '数字订阅', 21.0, 'alipay')
     ),
     // 22 visits to favorite specialty coffee bar (+ 1 suspected same-day duplicate charge on 2026-09-07)
     ...['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'].flatMap((m, idx) => [
-      rec(`wd-c1-${idx}`, `2026-${m}-07`, '09:15', '梧桐巷口精品咖啡', '冰燕麦拿铁', '餐饮美食', 26.0),
-      rec(`wd-c2-${idx}`, `2026-${m}-23`, '14:10', '梧桐巷口精品咖啡', '冷萃黑咖啡', '餐饮美食', 24.0),
+      rec(`wd-c1-${idx}`, `2026-${m}-07`, '09:15', '梧桐巷口精品咖啡', '冰燕麦拿铁', '餐饮美食', 26.0, 'wechat'),
+      rec(`wd-c2-${idx}`, `2026-${m}-23`, '14:10', '梧桐巷口精品咖啡', '冷萃黑咖啡', '餐饮美食', 24.0, 'wechat'),
     ]),
-    rec('wd-dup-1', '2026-09-07', '09:18', '梧桐巷口精品咖啡', '冰燕麦拿铁', '餐饮美食', 26.0),
+    rec('wd-dup-1', '2026-09-07', '09:18', '梧桐巷口精品咖啡', '冰燕麦拿铁', '餐饮美食', 26.0, 'wechat'),
   ];
   // Realistic metropolitan explorer dining, flights & weekend treats
   base.push(
-    rec('wd-b1', '2026-02-15', '10:30', '东方航空上海大理机票', '春节往返苍山洱海机票', '旅行游玩', 2280.0),
-    rec('wd-b2', '2026-08-14', '16:40', '青岛八大关海景设计酒店', '夏日看海两晚住宿', '旅行游玩', 1560.0),
-    rec('wd-b3', '2026-10-01', '14:10', '重庆来福士江景民宿', '国庆山城三日旅居', '旅行游玩', 1380.0),
-    rec('wd-b4', '2026-11-11', '21:15', '富士官方影像旗舰店', '拍立得相纸礼盒与相机肩带', '悦己好物', 1120.0)
+    rec('wd-b1', '2026-02-15', '10:30', '东方航空上海大理机票', '春节往返苍山洱海机票', '旅行游玩', 2280.0, 'alipay'),
+    rec('wd-b1b', '2026-05-01', '09:20', '铁路12306·西安北', '五一跨城逛吃长安高铁票', '跨城出行', 668.0, 'alipay'),
+    rec('wd-b2', '2026-08-14', '16:40', '青岛八大关海景设计酒店', '夏日看海两晚住宿', '旅行游玩', 1560.0, 'alipay'),
+    rec('wd-b3', '2026-10-01', '14:10', '重庆来福士江景民宿', '国庆山城三日旅居', '旅行游玩', 1380.0, 'alipay'),
+    rec('wd-b4', '2026-11-11', '21:15', '富士官方影像旗舰店', '拍立得相纸礼盒与相机肩带', '悦己好物', 1120.0, 'alipay')
   );
   const existing = new Set(base.map((r) => r.date));
   const startMs = Date.UTC(2026, 0, 12);
@@ -731,4 +841,35 @@ export function getSampleMetaByPersona(persona: SamplePersonaId): SamplePersonaM
 
 export function getSampleRecords(persona: SamplePersonaId): BillRecord[] {
   return getSampleLedgerByPersona(persona);
+}
+
+export interface SamplePersonaPreviewStats {
+  totalSpend: number;
+  totalRecords: number;
+  wechatCount: number;
+  alipayCount: number;
+}
+
+const PREVIEW_STATS_CACHE = new Map<SamplePersonaId, SamplePersonaPreviewStats>();
+
+export function getSamplePersonaPreviewStats(persona: SamplePersonaId): SamplePersonaPreviewStats {
+  const cached = PREVIEW_STATS_CACHE.get(persona);
+  if (cached) return cached;
+  const list = getSampleLedgerByPersona(persona);
+  let total = 0;
+  let wechatCount = 0;
+  let alipayCount = 0;
+  for (const r of list) {
+    total += r.amount;
+    if (r.source === 'wechat') wechatCount += 1;
+    else if (r.source === 'alipay') alipayCount += 1;
+  }
+  const res: SamplePersonaPreviewStats = {
+    totalSpend: Math.round(total),
+    totalRecords: list.length,
+    wechatCount,
+    alipayCount,
+  };
+  PREVIEW_STATS_CACHE.set(persona, res);
+  return res;
 }

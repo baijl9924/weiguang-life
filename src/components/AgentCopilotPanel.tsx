@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AiDirectorBrief,
   BillExplorerFilter,
   BillRecord,
   LifeAnalysis,
@@ -153,6 +154,11 @@ export interface AgentCopilotPanelProps {
   samplePersona: SamplePersonaId;
   desktopOpen: boolean;
   mobileOpen: boolean;
+  directorBrief?: AiDirectorBrief;
+  directorLoading?: boolean;
+  ledgerResetKey?: string;
+  pendingPrompt?: { id: number; text: string } | null;
+  onConsumePendingPrompt?: () => void;
   mutations: AgentMutationCallbacks;
   onToggleDesktop: () => void;
   onCloseMobile: () => void;
@@ -179,6 +185,11 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     samplePersona,
     desktopOpen,
     mobileOpen,
+    directorBrief,
+    directorLoading = false,
+    ledgerResetKey,
+    pendingPrompt = null,
+    onConsumePendingPrompt,
     mutations,
     onToggleDesktop,
     onCloseMobile,
@@ -195,6 +206,16 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
     const [turns, setTurns] = useState<ChatTurn[]>([]);
     const [input, setInput] = useState('');
     const [thinking, setThinking] = useState(false);
+    const lastHandledPromptIdRef = useRef<number | null>(null);
+    const prevLedgerKeyRef = useRef<string | undefined>(ledgerResetKey);
+
+    useEffect(() => {
+      if (ledgerResetKey && prevLedgerKeyRef.current && prevLedgerKeyRef.current !== ledgerResetKey) {
+        setTurns([]);
+        setInput('');
+      }
+      prevLedgerKeyRef.current = ledgerResetKey;
+    }, [ledgerResetKey]);
 
     useEffect(() => {
       if (!mobileOpen) return;
@@ -283,6 +304,16 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
         setThinking(false);
       }
     };
+
+    const executeQueryRef = useRef(executeQuery);
+    executeQueryRef.current = executeQuery;
+
+    useEffect(() => {
+      if (!pendingPrompt || pendingPrompt.id === lastHandledPromptIdRef.current) return;
+      lastHandledPromptIdRef.current = pendingPrompt.id;
+      onConsumePendingPrompt?.();
+      void executeQueryRef.current(pendingPrompt.text);
+    }, [pendingPrompt, onConsumePendingPrompt]);
 
     const handleAction = async (act: AgentAction) => {
       if (act.kind === 'download-ics') {
@@ -461,9 +492,15 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
             </div>
 
             <h3 className="mt-2.5 text-[15px] font-semibold leading-snug text-[#FFF8EC]">
-              {brief.headline}
+              {sceneIndex === 0 && directorBrief?.filmTitle
+                ? `${directorBrief.filmTitle} · ${brief.headline}`
+                : brief.headline}
             </h3>
-            <p className="mt-1.5 text-[13.5px] leading-[1.7] text-[#DDD0BE]">{brief.detail}</p>
+            <p className="mt-1.5 text-[13.5px] leading-[1.7] text-[#DDD0BE]">
+              {sceneIndex === 0 && directorBrief?.personaSummary
+                ? directorBrief.personaSummary
+                : brief.detail}
+            </p>
 
             <div className="mt-3 grid grid-cols-3 divide-x divide-white/10 rounded-xl border border-white/10 bg-[#171310]/85 py-2 text-center">
               {brief.metrics.map((m) => (
@@ -502,16 +539,22 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
             )}
           </div>
 
-          {/* Everyday Spoken Starter Prompts */}
+          {/* Ledger-Tailored AI Proactive Starter Prompts */}
           {turns.length === 0 && (
             <div>
-              <p className="mb-2 text-[11px] font-medium text-[#C4B7A3]">
-                直接点一句试试，像和朋友聊账单一样：
-              </p>
+              <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium text-[#C4B7A3]">
+                <span>
+                  {directorBrief?.source === 'cloud'
+                    ? 'AI 读完这本账后，最建议你先问这 3 句：'
+                    : directorLoading
+                      ? '正在结合你的账单定制追问…'
+                      : '结合当前账单，直接点一句试试：'}
+                </span>
+              </div>
               <div className="space-y-1.5">
-                {STARTER_PROMPTS.map((prompt, idx) => (
+                {(directorBrief?.proactiveQuestions || STARTER_PROMPTS).map((prompt, idx) => (
                   <button
-                    key={prompt}
+                    key={`${idx}-${prompt}`}
                     type="button"
                     onClick={() => void executeQuery(prompt)}
                     className={`pressable flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[13.5px] leading-[1.5] ${

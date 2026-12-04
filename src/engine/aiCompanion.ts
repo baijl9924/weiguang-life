@@ -36,7 +36,7 @@ export async function checkServerAiStatus(forceRefresh = false): Promise<ServerA
 }
 
 export async function postServerAiTask(
-  task: 'whisper' | 'curate' | 'polish' | 'agent-plan' | 'agent-answer',
+  task: 'whisper' | 'curate' | 'polish' | 'agent-plan' | 'agent-answer' | 'director-brief',
   payload: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<{ ok: boolean; content: string }> {

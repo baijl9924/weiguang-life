@@ -20,6 +20,8 @@ await esbuild.build({
       export { scrubSensitivePii, buildLedgerSummaryForAi, runLifeAgentQuery } from './src/engine/lifeAgent.ts';
       export { analyzeLifeLedger } from './src/engine/lifeAnalyzer.ts';
       export { curateMemoriesLocally } from './src/engine/memoryCurator.ts';
+      export { buildLocalDirectorBrief, parseAiDirectorBrief, buildSceneDeepDivePrompt } from './src/engine/aiDirector.ts';
+      export { SAMPLE_PERSONAS, getSampleLedgerByPersona, getSamplePersonaPreviewStats } from './src/data/sampleLedger.ts';
     `,
     resolveDir: rootDir,
     loader: 'ts',
@@ -233,4 +235,45 @@ test('lifeAgent.runLifeAgentQuery produces interactive actionCards for spoken ev
   );
   assert.ok(r2.actionCards?.budget && r2.actionCards.budget.suggestedWeeklyCap > 0);
   assert.ok(r2.actionCards.budget.flexibleMonthly >= 0);
+});
+
+test('thickened 5 sample personas carry dual-source WeChat+Alipay data and aiDirector builds & parses full brief safely', () => {
+  assert.equal(engine.SAMPLE_PERSONAS.length, 5);
+  for (const persona of engine.SAMPLE_PERSONAS) {
+    const records = engine.getSampleLedgerByPersona(persona.id);
+    const stats = engine.getSamplePersonaPreviewStats(persona.id);
+    assert.ok(records.length >= 250, `${persona.id} should be richly populated (${records.length})`);
+    assert.ok(stats.wechatCount > 0 && stats.alipayCount > 0, `${persona.id} must simulate WeChat + Alipay dual sources`);
+    assert.ok(persona.storyHook.length >= 20 && persona.featuredQuestions.length === 3);
+
+    const analysis = engine.analyzeLifeLedger(records, [], {}, { sourceLabel: persona.label, isSample: true });
+    assert.ok(analysis.subscriptions.length >= 2, `${persona.id} should have realistic subscriptions`);
+
+    const localBrief = engine.buildLocalDirectorBrief(analysis, records, persona.id);
+    assert.equal(localBrief.source, 'local');
+    assert.ok(localBrief.openingHook.length >= 12);
+    assert.ok(localBrief.sceneNotes.seasons.length >= 10);
+    assert.ok(localBrief.sceneNotes.midnight.length >= 10);
+    assert.ok(localBrief.optimizeDiagnosis.actions.length >= 2);
+    assert.equal(localBrief.proactiveQuestions.length, 3);
+
+    // Malformed JSON safely falls back to localBrief without throwing
+    const bad = engine.parseAiDirectorBrief('not valid json', localBrief);
+    assert.equal(bad.source, 'local');
+
+    // Valid Cloud AI JSON upgrades cleanly to source: 'cloud'
+    const good = engine.parseAiDirectorBrief(
+      JSON.stringify({
+        openingHook: '你在这一年把日常烟火和远方拿捏得很稳。',
+        filmTitle: '微风与热汤',
+        sceneNotes: { favorite: '常去那家老店已经成了你的每日锚点。' },
+        proactiveQuestions: ['帮我复盘今年吃喝开销', '哪些续费最该先砍？', '下月每周预算怎么定？'],
+      }),
+      localBrief
+    );
+    assert.equal(good.source, 'cloud');
+    assert.equal(good.filmTitle, '《微风与热汤》');
+    assert.equal(good.sceneNotes.favorite, '常去那家老店已经成了你的每日锚点。');
+    assert.ok(engine.buildSceneDeepDivePrompt(2, analysis).length >= 12);
+  }
 });

@@ -432,10 +432,10 @@ export async function renderReceiptPosterDataUrl(
   ctx.textAlign = 'center';
   ctx.fillText(
     analysis.isSample
-      ? `微光慢账 · ${yearStr} 年度生活报告 · 纯本地零上传`
+      ? `微光慢账 · ${yearStr} 年度生活报告 · 示例放映`
       : analysis.practical.dualSourceMerged
-        ? `微光慢账 · ${yearStr} 微信+支付宝合并 · 账单零上传`
-        : `微光慢账 · ${yearStr} 年度生活报告 · 原始账单从未离开浏览器`,
+        ? `微光慢账 · ${yearStr} 微信+支付宝合并 · 正则脱敏不落库`
+        : `微光慢账 · ${yearStr} 年度生活报告 · 原始文件仅存本地`,
     W / 2,
     ry + rh - 30
   );

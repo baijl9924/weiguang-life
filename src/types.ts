@@ -368,3 +368,34 @@ export interface AiRefinement {
   model?: string;
   selectedInsightIds?: string[];
 }
+
+export interface AiDirectorActionItem {
+  title: string;
+  detail: string;
+  impactTag: string;
+  kind?: 'subs' | 'duplicates' | 'budget' | 'late-night' | 'general';
+}
+
+export interface AiDirectorBrief {
+  source: 'cloud' | 'local';
+  openingHook: string;
+  filmTitle: string;
+  filmSubtitle: string;
+  personaSummary: string;
+  sceneNotes: {
+    seasons: string;
+    favorite: string;
+    midnight: string;
+    wander: string;
+    milestones: string;
+    highlight: string;
+    quiet: string;
+  };
+  optimizeDiagnosis: {
+    headline: string;
+    actions: AiDirectorActionItem[];
+  };
+  whisper: string;
+  careNote: string;
+  proactiveQuestions: [string, string, string];
+}

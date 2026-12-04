@@ -27,6 +27,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  AiDirectorBrief,
   BillExplorerFilter,
   LifeAnalysis,
   MemoryCurationReport,
@@ -197,6 +198,10 @@ export interface CinemaScenesProps {
   excludedCount?: number;
   chosenMoodLine?: string;
   resumeSceneIndex?: number | null;
+  directorBrief?: AiDirectorBrief;
+  directorLoading?: boolean;
+  onOpenEntryGateway?: () => void;
+  onDeepDiveScene?: (sceneIdx: number) => void;
   onOpenCuratorModal?: () => void;
   onOpenMobileAgent?: () => void;
   onToggleMarkSub: (subId: string) => void;
@@ -254,6 +259,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   excludedCount = 0,
   chosenMoodLine = '',
   resumeSceneIndex = null,
+  directorBrief,
+  directorLoading = false,
+  onOpenEntryGateway,
+  onDeepDiveScene,
   onOpenCuratorModal,
   onOpenMobileAgent,
   onToggleMarkSub,
@@ -284,6 +293,57 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 }) => {
   const yearStr = analysis.dateEnd.slice(0, 4) || '2026';
   const stageAnimClass = jumpFade && isActive ? 'scene-jump-fade' : '';
+
+  const renderDirectorNote = (
+    note: string | undefined,
+    targetSceneIdx: number,
+    tone: 'dark' | 'vermilion' | 'light' = 'dark'
+  ) => {
+    if (!note) return null;
+    const shell =
+      tone === 'light'
+        ? 'border-[#8C6D53]/22 bg-[#FFFBF3]/88 text-[#3A271B]'
+        : tone === 'vermilion'
+          ? 'border-[#FCE8BA]/32 bg-[#4A0D0B]/74 text-[#FFF5E5]'
+          : 'border-[#E6BC72]/28 bg-[#171310]/80 text-[#F4E9D8]';
+    const labelColor =
+      tone === 'light' ? 'text-[#9B3424]' : 'text-[#E6BC72]';
+    const btnTone =
+      tone === 'light'
+        ? 'border-[#9B3424]/28 bg-[#9B3424]/8 text-[#9B3424] hover:bg-[#9B3424] hover:text-white'
+        : 'border-[#E6BC72]/42 bg-[#E6BC72]/14 text-[#FCE8BA] hover:bg-[#E6BC72] hover:text-[#1A1106]';
+
+    return (
+      <div
+        data-testid={`ai-director-note-${targetSceneIdx}`}
+        className={`rounded-2xl border px-3 py-2 backdrop-blur-md ${shell}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[10.5px] font-semibold tracking-[0.03em] ${labelColor}`}>
+            {directorBrief?.source === 'cloud'
+              ? '云端 AI 导演手记'
+              : directorLoading
+                ? 'AI 导演手记 · 润色中'
+                : 'AI 导演手记'}
+          </span>
+          {onDeepDiveScene && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeepDiveScene(targetSceneIdx);
+              }}
+              className={`pressable inline-flex shrink-0 items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${btnTone}`}
+            >
+              <span>让 AI 深挖这一幕</span>
+              <ChevronRight className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        <p className="mt-1 text-[12px] leading-[1.55] opacity-95">{note}</p>
+      </div>
+    );
+  };
 
   const coverPersonas = useMemo(() => {
     const existingIds = new Set(SAMPLE_PERSONAS.map((p) => p.id));
@@ -633,6 +693,16 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                     </button>
                   );
                 })}
+                {onOpenEntryGateway && (
+                  <button
+                    type="button"
+                    onClick={onOpenEntryGateway}
+                    className="pressable ml-auto inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-[#B72621] hover:underline"
+                  >
+                    <span>选片台</span>
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -651,10 +721,30 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           )}
         </div>
 
-        {/* Heartfelt Emotional Bridge Prose */}
-        <p className="stage-reveal-3 relative z-10 px-0.5 text-[14px] leading-[1.68] text-[#4A3528]">
-          那些认真照顾自己的瞬间，和不知不觉漏掉的小钱，都在这本慢账里替你好好记着——先看懂生活，再轻盈地把钱花在真正爱自己的地方。
-        </p>
+        {/* AI Director Personalized Opening Insight (replaces generic static bridge prose!) */}
+        <div
+          data-testid="cover-ai-opening-hook"
+          className="stage-reveal-3 relative z-10 rounded-2xl border border-[#2A1C12]/12 bg-[#FFFBF3]/86 px-3.5 py-2.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+            <span className="font-semibold text-[#B72621]">
+              {directorBrief?.source === 'cloud'
+                ? '云端 AI 导演初读这本账'
+                : directorLoading
+                  ? 'AI 导演正在通读账单…'
+                  : '微光 AI 导演初读这本账'}
+            </span>
+            {directorBrief?.filmTitle && (
+              <span className="font-cinema truncate text-[11px] font-medium text-[#6B503D]">
+                {directorBrief.filmTitle}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-[13.5px] leading-[1.64] text-[#3B291E]">
+            {directorBrief?.openingHook ||
+              '那些认真照顾自己的瞬间，和不知不觉漏掉的小钱，都在这本慢账里替你好好记着——先看懂生活，再轻盈地把钱花在真正爱自己的地方。'}
+          </p>
+        </div>
 
         {/* Bottom Action Cluster: Import Card + Primary Screening CTA + True Bill Explorer + Mobile Ask Weiguang */}
         <div className="stage-reveal-4 relative z-10 space-y-2.5">
@@ -872,6 +962,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             })}
           </div>
 
+          {renderDirectorNote(directorBrief?.sceneNotes.seasons, 1, 'dark')}
+
           <div className="flex items-center justify-between px-1">
             <span className="text-[11px] text-[#EFE2CF]/82">
               点任意季节定格 · 轻点画面进入下一幕
@@ -987,9 +1079,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </div>
             )}
 
-            <p className="font-hand text-[20px] leading-[1.6] text-[#FFF3DF]">
+            <p className="font-hand text-[19px] leading-[1.55] text-[#FFF3DF]">
               “{fav ? fav.punchLine : '不必每一顿都盛大，能让你安心推门的日常就是好日子。'}”
             </p>
+            {renderDirectorNote(directorBrief?.sceneNotes.favorite, 2, 'vermilion')}
           </div>
         </div>
       </section>
@@ -1071,11 +1164,14 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </div>
             )}
 
-            <p className="font-hand text-center text-[18.5px] leading-[1.6] text-[#F2E6D5]">
+            <p className="font-hand text-center text-[17.5px] leading-[1.55] text-[#F2E6D5]">
               {analysis.lateNight.count > 0
-                ? `“全年共 ${analysis.lateNight.count} 次深夜亮灯，除了这个${latest?.weekday || '夜晚'}，平时最常晚归的是${analysis.lateNight.peakWeekday}。”`
+                ? latest?.weekday === analysis.lateNight.peakWeekday
+                  ? `“全年共 ${analysis.lateNight.count} 次深夜亮灯，最常晚归的正是${analysis.lateNight.peakWeekday}的夜里。”`
+                  : `“全年共 ${analysis.lateNight.count} 次深夜亮灯，除了这个${latest?.weekday || '夜晚'}，平时最常晚归的是${analysis.lateNight.peakWeekday}。”`
                 : `“${analysis.lateNight.gentleMessage}”`}
             </p>
+            {renderDirectorNote(directorBrief?.sceneNotes.midnight, 3, 'dark')}
           </div>
         </div>
       </section>
@@ -1341,6 +1437,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 </p>
               </div>
             )}
+            <div className="mt-2.5">
+              {renderDirectorNote(directorBrief?.sceneNotes.wander, 4, 'dark')}
+            </div>
           </div>
         </div>
       </section>
@@ -1569,6 +1668,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 导入跨季度账单后，会自动打捞那些隔着时令再次推门的老地方。
               </div>
             )}
+            <div className="mt-2">
+              {renderDirectorNote(directorBrief?.sceneNotes.milestones, 5, 'dark')}
+            </div>
           </div>
         </div>
       </section>
@@ -1651,6 +1753,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 导入完整账单后，会自动挑出最值得珍藏的热爱与自我犒赏瞬间。
               </div>
             )}
+            {renderDirectorNote(directorBrief?.sceneNotes.highlight, 6, 'dark')}
           </div>
         </div>
       </section>
@@ -1926,6 +2029,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                   </div>
                 )}
               </div>
+              <div className="mt-2">
+                {renderDirectorNote(directorBrief?.sceneNotes.quiet, 7, 'light')}
+              </div>
             </div>
           )}
         </div>
@@ -2067,6 +2173,55 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             {/* TAB 1: 续费与防坑 */}
             {activeCareTab === 'subs' && (
               <>
+                {/* AI Ledger Diagnosis & 3 Concrete Action Plan Card */}
+                {directorBrief && directorBrief.optimizeDiagnosis.actions.length > 0 && (
+                  <div
+                    data-testid="scene-8-ai-diagnosis"
+                    className="rounded-2xl border border-[#174C3A]/24 bg-[#142D23] p-3.5 text-[#ECFDF5] shadow-[0_14px_28px_-14px_rgba(18,52,39,0.5)]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold tracking-[0.03em] text-[#95E4C5]">
+                        {directorBrief.source === 'cloud'
+                          ? '云端 AI 账单体检 · 3 步止损行动'
+                          : '微光 AI 账单体检 · 3 步止损行动'}
+                      </span>
+                      {onDeepDiveScene && (
+                        <button
+                          type="button"
+                          onClick={() => onDeepDiveScene(8)}
+                          className="pressable inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#95E4C5]/40 bg-[#95E4C5]/12 px-2 py-0.5 text-[10.5px] font-semibold text-[#D6FFEE] hover:bg-[#95E4C5] hover:text-[#112A20]"
+                        >
+                          <span>让 AI 排先后顺序</span>
+                          <ChevronRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[13.5px] font-semibold leading-snug text-white">
+                      {directorBrief.optimizeDiagnosis.headline}
+                    </p>
+                    <div className="mt-2.5 space-y-1.5">
+                      {directorBrief.optimizeDiagnosis.actions.map((act, idx) => (
+                        <div
+                          key={`${act.title}-${idx}`}
+                          className="rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[12px] font-semibold text-[#FFFDF7]">
+                              {act.title}
+                            </span>
+                            <span className="font-mono-num shrink-0 rounded-md bg-[#E6BC72]/22 px-1.5 py-0.5 text-[10px] font-semibold text-[#FCE8BA]">
+                              {act.impactTag}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11.5px] leading-[1.52] text-[#CBE7DC]">
+                            {act.detail}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {aiCareNote && (
                   <div className="rounded-2xl border border-[#1E7C5B]/22 bg-[#E7F7F0] px-3.5 py-2.5 text-[11.5px] leading-[1.6] text-[#174636]">
                     <span className="font-semibold">微光轻语：</span>

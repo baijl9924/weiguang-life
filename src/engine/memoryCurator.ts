@@ -10,6 +10,7 @@
 
 import type { BillRecord, MemoryCurationReport, MemoryExclusionItem } from '../types';
 import { checkServerAiStatus, postServerAiTask } from './aiCompanion';
+import { scrubSensitivePii } from './piiScrubber';
 
 interface LocalExclusionRule {
   pattern: RegExp;
@@ -63,8 +64,9 @@ export interface SanitizedCandidate {
 }
 
 function sanitizeMerchantName(raw: string): string {
-  return raw
-    .replace(/\d{5,}/g, '') // strip phone/order/card numbers
+  return scrubSensitivePii(raw).text
+    .replace(/\[(?:身份证|银行卡|手机号|邮箱|单号)已脱敏\]/g, '')
+    .replace(/\d{5,}/g, '') // strip remaining long numbers
     .replace(/[（(][^）)]{0,18}[）)]/g, '')
     .trim()
     .slice(0, 22);

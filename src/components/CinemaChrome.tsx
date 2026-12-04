@@ -339,7 +339,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
               type="button"
               onClick={() => onOpenDrawer('privacy')}
               aria-label="隐私与模式设置"
-              title={privacyMode === 'local-only' ? '纯本地零上传' : '脱敏润色已开'}
+              title={privacyMode === 'local-only' ? '纯本地离线（0 联网）' : '正则脱敏 AI 分析已开'}
               className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
             >
               <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.9} />

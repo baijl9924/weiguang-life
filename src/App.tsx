@@ -202,7 +202,7 @@ export default function App() {
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const [developingOpen, setDevelopingOpen] = useState(false);
   const [curatorModalOpen, setCuratorModalOpen] = useState(false);
-  const [allowCloudCurator, setAllowCloudCurator] = useState(false);
+  const [allowCloudCurator, setAllowCloudCurator] = useState(true);
   const [curatingAi, setCuratingAi] = useState(false);
   const [cloudCurationReport, setCloudCurationReport] = useState<MemoryCurationReport | null>(null);
   const [restoredMerchants, setRestoredMerchants] = useState<Record<string, boolean>>({});

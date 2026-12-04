@@ -17,7 +17,7 @@ await esbuild.build({
       export { escapeCsvField, buildCleanMergedCsv } from './src/engine/cleanCsvExport.ts';
       export { parseBillRows, mergeBillSources } from './src/engine/csvParser.ts';
       export { parseNaturalQuickInput } from './src/engine/aiCompanion.ts';
-      export { anonymizeTextForLlm, runLifeAgentQuery } from './src/engine/lifeAgent.ts';
+      export { scrubSensitivePii, buildLedgerSummaryForAi, runLifeAgentQuery } from './src/engine/lifeAgent.ts';
       export { analyzeLifeLedger } from './src/engine/lifeAnalyzer.ts';
       export { curateMemoriesLocally } from './src/engine/memoryCurator.ts';
     `,
@@ -101,34 +101,44 @@ test('aiCompanion.parseNaturalQuickInput handles mixed refund+spend and AA split
   assert.notEqual(aa2.merchant, '个人吃了');
 });
 
-test('lifeAgent.anonymizeTextForLlm scrubs 2-char merchants, items, dates, times, phones & verifies intact restore', () => {
-  const sampleRecs = [
+test('piiScrubber.scrubSensitivePii blocks phones, bank cards, ID cards, emails & long order IDs while preserving merchants, amounts & dates', () => {
+  const raw =
+    '2026-10-18 23:24 在瑞幸花了 ￥19.90，卡号 6222 0210 0112 3456 789，手机 138-1234-5678，身份证 32050119950818231X，邮箱 test.user@example.com，订单号 4200002198202610189988';
+  const { text, redactedCount } = engine.scrubSensitivePii(raw);
+
+  // Sensitive PII MUST be stripped
+  assert.equal(text.includes('6222'), false);
+  assert.equal(text.includes('138-1234-5678'), false);
+  assert.equal(text.includes('32050119950818231X'), false);
+  assert.equal(text.includes('test.user@example.com'), false);
+  assert.equal(text.includes('4200002198202610189988'), false);
+  assert.ok(redactedCount >= 5);
+
+  // Real consumption context MUST stay readable so Cloud AI can actually summarize!
+  assert.equal(text.includes('瑞幸'), true);
+  assert.equal(text.includes('￥19.90'), true);
+  assert.equal(text.includes('2026-10-18'), true);
+  assert.equal(text.includes('23:24'), true);
+
+  // buildLedgerSummaryForAi includes real merchants/spend and strips embedded phone/bank numbers
+  const recs = [
     {
       id: '1',
       date: '2026-10-18',
       time: '23:24',
-      merchant: '瑞幸',
-      merchantNormalized: '瑞幸',
-      item: '厚乳拿铁收件人13812345678',
-      category: '餐饮',
-      amount: 19.9,
+      merchant: '巷口手工吐司房',
+      merchantNormalized: '巷口手工吐司房',
+      item: '厚乳吐司 13812345678',
+      category: '餐饮吃喝',
+      amount: 28,
       source: 'wechat',
     },
   ];
-  const raw = '2026-10-18 23:24 在瑞幸花了 ￥19.90（10月18日，共20元），联系13812345678';
-  const { masked, restore } = engine.anonymizeTextForLlm(raw, sampleRecs);
-  assert.equal(masked.includes('瑞幸'), false);
-  assert.equal(masked.includes('2026-10-18'), false);
-  assert.equal(masked.includes('23:24'), false);
-  assert.equal(masked.includes('13812345678'), false);
-  assert.equal(masked.includes('19.90'), false);
-
-  const ok = restore(masked);
-  assert.equal(ok.intact, true);
-  assert.equal(ok.text, raw);
-
-  const broken = restore(masked.replace('[金额1]', '[金额 1]'));
-  assert.equal(broken.intact, false);
+  const analysis = engine.analyzeLifeLedger(recs, [], {}, { sourceLabel: 'test', isSample: false });
+  const digest = engine.buildLedgerSummaryForAi(analysis, recs, {});
+  assert.equal(digest.text.includes('全年总支出：'), true);
+  assert.equal(digest.text.includes('巷口手工吐司房'), true);
+  assert.equal(digest.text.includes('13812345678'), false);
 });
 
 test('lifeAgent.runLifeAgentQuery respects clause-level negation & custom film titles', async () => {

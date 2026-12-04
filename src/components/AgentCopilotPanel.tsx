@@ -349,13 +349,13 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                 </h2>
                 <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#1E6B52]/35 px-2 py-0.5 text-[10px] font-medium text-[#8DE0BC]">
                   <ShieldCheck className="h-2.5 w-2.5" />
-                  {privacyMode === 'ai-summary' && aiAvailable ? '脱敏护航' : '纯本地'}
+                  {privacyMode === 'ai-summary' && aiAvailable ? '正则脱敏' : '纯本地'}
                 </span>
               </div>
               <p className="truncate text-[10.5px] text-[#BFB2A0]">
                 {privacyMode === 'ai-summary' && aiAvailable
-                  ? '原件 0 上传 · 本地脱敏 AI 总结'
-                  : '原件 0 上传 · 纯本地算账与止损'}
+                  ? '正则挡敏感号 · 真账单 AI 深度总结'
+                  : '纯本地离线 · 0 联网算账与止损'}
               </p>
             </div>
           </div>

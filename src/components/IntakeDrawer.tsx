@@ -297,9 +297,9 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
           {tab === 'import' && (
             <div className="space-y-5">
               <div className="rounded-xl border border-[var(--gold-hairline)] bg-white/6 px-4 py-3 text-[12.5px] leading-[1.7] text-[var(--ink-secondary)]">
-                <strong className="font-semibold text-[#FCE6B2]">原始账单 0 上传，AI 怎么总结？</strong>
+                <strong className="font-semibold text-[#FCE6B2]">导入账单后，AI 怎么帮我总结？</strong>
                 <p className="mt-1">
-                  ① 微信 / 支付宝文件仅在你的浏览器本地解析算账，原件绝不上传；② 调用云端 AI 润色前，本地会先把店名、金额与日期替换成无名占位符，AI 返回后再由你本机还原（也可切到「隐私与模式」开纯本地离线 0 联网）。
+                  ① 微信 / 支付宝原件仅在你的浏览器本地解析合并，绝不上传整表也不落库；② 开启云端 AI 时，本地先用正则挡住银行卡号、手机号、身份证号与订单号，再把脱敏后的真实账单摘要交给 AI 深度总结与自由对话（用完即焚）；也可切到「隐私与模式」开纯本地离线 0 联网。
                 </p>
               </div>
 
@@ -606,7 +606,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                   你的隐私掌控模式
                 </p>
                 <p className="text-[13px] leading-[1.75] text-[var(--ink-secondary)]">
-                  无论哪种模式，原始交易明细永远留在你自己的浏览器里，不写数据库、不留云端备份。
+                  无论哪种模式，原始账单文件仅在你的浏览器本地解析合并，不写数据库、不留云端备份。
                 </p>
               </div>
 
@@ -639,14 +639,14 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-[#FFF8EA]">
-                      脱敏 AI 精选模式（默认推荐）
+                      正则脱敏 AI 深度分析（默认推荐）
                     </p>
                     <span className="font-mono-num text-[11px] text-[#FCE6B2]">
                       {aiAvailable ? `已就绪 · ${aiModel || 'OpenCode Go'}` : '离线回退本地'}
                     </span>
                   </div>
                   <p className="mt-1 text-xs leading-[1.65] text-[var(--ink-secondary)]">
-                    采用本地双向占位符脱敏：外发润色前先在浏览器把商户名、具体金额与日期替换为无名占位符，回包后再本地还原，原始流水与明文账单 0 上传。
+                    本地先用正则自动拦截银行卡号、手机号、身份证号、邮箱与长订单号，再将包含真实品类、金额与高频门店的账单摘要交给云端 AI 做年度总结与自由对话（用完即焚、绝不落库）。
                   </p>
                 </button>
               </div>

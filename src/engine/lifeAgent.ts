@@ -8,7 +8,10 @@ import type {
   RecurringSubscription,
 } from '../types';
 import type { PosterFinishId } from './receiptCanvas';
-import { checkServerAiStatus , postServerAiTask} from './aiCompanion';
+import { checkServerAiStatus, postServerAiTask } from './aiCompanion';
+import { scrubSensitivePii } from './piiScrubber';
+
+export { scrubSensitivePii } from './piiScrubber';
 export interface AgentAction {
   id: string;
   label: string;
@@ -932,107 +935,98 @@ export function buildProactiveSceneBrief(
 }
 
 /**
- * Local Bidirectional Placeholder Anonymization Gateway (Round 4 Privacy Engineering):
- * Masks ALL quoted merchant names, exact ¥ amounts, and MM-DD dates BEFORE sending any
- * optional refinement request to an external LLM, then restores exact values locally in browser memory!
+ * Builds a compact, high-signal real ledger summary for Cloud AI analysis.
+ * Runs `scrubSensitivePii` over the entire digest so bank card numbers, mobile
+ * phone numbers, Chinese ID numbers, emails, and 14+ digit order IDs are always
+ * blocked locally while preserving real categories, amounts, shops, dates, and
+ * lifestyle rhythms so the LLM can produce genuinely insightful summaries.
  */
-export function anonymizeTextForLlm(
-  raw: string,
-  records: BillRecord[]
-): { masked: string; restore: (text: string) => { text: string; intact: boolean }; maskedCount: number } {
-  const dict = new Map<string, string>();
-  let mIdx = 0;
-  let aIdx = 0;
-  let dIdx = 0;
-  let tIdx = 0;
+export function buildLedgerSummaryForAi(
+  analysis: LifeAnalysis,
+  records: BillRecord[],
+  markedSubs: Record<string, boolean>
+): { text: string; redactedCount: number } {
+  const p = analysis.practical;
+  const bp = getSafeBudgetPlan(analysis);
+  const dups = getSafeDuplicateCharges(analysis);
+  const subTotal = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
 
-  // Scrub quoted merchant/topic strings without length truncation
-  let masked = raw.replace(/「([^」]+)」/g, (full) => {
-    mIdx += 1;
-    const token = `[商户${mIdx}]`;
-    dict.set(token, full);
-    return token;
-  });
-
-  // Scrub raw merchant, normalized merchant, AND item descriptions (length >= 2) longest-first
-  const uniqueMerchants = Array.from(
-    new Set(
-      records
-        .flatMap((r) => [r.merchant, r.merchantNormalized, r.item])
-        .filter((n): n is string => Boolean(n) && n.length >= 2)
-    )
-  ).sort((a, b) => b.length - a.length);
-  for (const name of uniqueMerchants) {
-    if (masked.includes(name)) {
-      mIdx += 1;
-      const token = `[商户${mIdx}]`;
-      dict.set(token, name);
-      masked = masked.split(name).join(token);
-    }
+  // Top 6 frequent merchants directly from real ledger records
+  const merchantStats = new Map<string, { count: number; total: number; sampleItem: string }>();
+  for (const r of records) {
+    const key = r.merchantNormalized || r.merchant;
+    if (!key) continue;
+    const cur = merchantStats.get(key) || { count: 0, total: 0, sampleItem: r.item || '' };
+    cur.count += 1;
+    cur.total += r.amount;
+    if (!cur.sampleItem && r.item) cur.sampleItem = r.item;
+    merchantStats.set(key, cur);
   }
+  const topMerchants = Array.from(merchantStats.entries())
+    .sort((a, b) => b[1].count - a[1].count || b[1].total - a[1].total)
+    .slice(0, 6)
+    .map(
+      ([name, st]) =>
+        `${name}（${st.count}次，累计¥${Math.round(st.total)}${st.sampleItem && st.sampleItem !== name ? `，常买${st.sampleItem}` : ''}）`
+    )
+    .join('；');
 
-  // Scrub mobile phone numbers (11-digit CN mobile)
-  masked = masked.replace(/\b1[3-9]\d{9}\b/g, (full) => {
-    mIdx += 1;
-    const token = `[商户${mIdx}]`;
-    dict.set(token, full);
-    return token;
-  });
+  const cats = p.categoryBreakdown
+    .slice(0, 6)
+    .map((c) => `${c.name} ¥${c.total.toLocaleString()}（${c.pct}%，${c.count}笔）`)
+    .join('；');
 
-  // Scrub half-width ¥, full-width ￥, and trailing 元/块 amounts
-  masked = masked.replace(/(?:[¥￥]\s*\d[\d,]*(?:\.\d{1,2})?|\d[\d,]*(?:\.\d{1,2})?\s*(?:元|块))/g, (full) => {
-    aIdx += 1;
-    const token = `[金额${aIdx}]`;
-    dict.set(token, full);
-    return token;
-  });
+  const months = p.monthlyTotals
+    .map((m) => `${m.month.slice(5)}月¥${Math.round(m.total)}`)
+    .join(' / ');
 
-  // Scrub ISO dates YYYY-MM-DD, Chinese dates (YYYY年M月D日 / M月D日), and MM-DD
-  masked = masked.replace(/\b\d{4}[-.]\d{1,2}[-.]\d{1,2}\b/g, (full) => {
-    dIdx += 1;
-    const token = `[日期${dIdx}]`;
-    dict.set(token, full);
-    return token;
-  });
+  const peakMonth = [...p.monthlyTotals].sort((a, b) => b.total - a.total)[0];
+  const topExps = p.topExpenses
+    .slice(0, 5)
+    .map((e) => `${e.date.slice(5)} ${e.merchant} ¥${Math.round(e.amount)}（${e.item}）`)
+    .join('；');
 
-  masked = masked.replace(/(?:\d{4}年)?\d{1,2}月(?:\d{1,2}[日号]?)?/g, (full) => {
-    dIdx += 1;
-    const token = `[日期${dIdx}]`;
-    dict.set(token, full);
-    return token;
-  });
+  const subsText =
+    analysis.subscriptions.length > 0
+      ? analysis.subscriptions
+          .slice(0, 8)
+          .map(
+            (s) =>
+              `${s.name} ¥${s.avgAmount.toFixed(0)}/月×${s.occurrences}月（年约¥${s.annualEstimate}${markedSubs[s.id] ? '，已勾选止损' : ''}）`
+          )
+          .join('；')
+      : '无连续自动扣费';
 
-  masked = masked.replace(/\b\d{2}[-.]\d{2}\b/g, (full) => {
-    dIdx += 1;
-    const token = `[日期${dIdx}]`;
-    dict.set(token, full);
-    return token;
-  });
+  const dupText =
+    dups.length > 0
+      ? dups
+          .slice(0, 4)
+          .map((d) => `${d.date.slice(5)} ${d.merchant} ¥${d.amount.toFixed(0)}×${d.count}次（${d.times.join('/')}）`)
+          .join('；')
+      : '无疑似同日重复扣款';
 
-  // Scrub timestamps HH:mm(:ss)
-  masked = masked.replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, (full) => {
-    tIdx += 1;
-    const token = `[时间${tIdx}]`;
-    dict.set(token, full);
-    return token;
-  });
+  const cities = analysis.cityFootprint.visitedCities
+    .slice(0, 5)
+    .map((c) => `${c.city}（${c.days}天）`)
+    .join('、');
 
-  const restore = (text: string): { text: string; intact: boolean } => {
-    let out = text;
-    let intact = true;
-    for (const [token, orig] of dict.entries()) {
-      if (!out.includes(token)) {
-        intact = false;
-      }
-      out = out.split(token).join(orig);
-    }
-    if (/\[(?:商户|金额|日期|时间)\s*\d+\]/.test(out)) {
-      intact = false;
-    }
-    return { text: out, intact };
-  };
+  const lines = [
+    `统计跨度：${analysis.dateStart} 至 ${analysis.dateEnd}（${analysis.spanDays}天，共${analysis.totalRecords}笔）`,
+    `全年总支出：¥${p.totalSpend.toLocaleString()}（月均约¥${Math.round(p.totalSpend / Math.max(1, analysis.spanDays / 30.4375)).toLocaleString()}，零消费留白${analysis.totalQuietDays}天）`,
+    `消费品类结构：${cats || '暂无'}`,
+    `月度支出走势：${months || '暂无'}${peakMonth ? `（最高在${peakMonth.label} ¥${Math.round(peakMonth.total)}，共${peakMonth.count}笔）` : ''}`,
+    `高频常去门店：${topMerchants || '暂无'}`,
+    `最大单笔支出：${topExps || '暂无'}`,
+    `自动续费清单（年计¥${subTotal}）：${subsText}`,
+    `同日重复扣款核查：${dupText}`,
+    analysis.lateNight.count > 0
+      ? `深夜消费（22:00后）：共${analysis.lateNight.count}笔 ¥${Math.round(analysis.lateNight.totalAmount)}，多在${analysis.lateNight.peakWeekday}，最晚一单${analysis.lateNight.latestOrder?.date.slice(5)} ${analysis.lateNight.latestOrder?.time} ${analysis.lateNight.latestOrder?.merchant} ¥${analysis.lateNight.latestOrder?.amount.toFixed(0)}`
+      : '深夜消费：几乎没有22:00后消费，作息规律',
+    `城市足迹：常驻${analysis.cityFootprint.baseCity || '熟悉城市'}${cities ? `，去过${cities}` : '，全年安稳扎根'}`,
+    `预算拆解：月均固定底线¥${bp.fixedMonthly}，弹性吃喝悦己¥${bp.flexibleMonthly}，建议每周自由预算¥${bp.suggestedWeeklyCap}，无痛可省约¥${bp.reclaimableMonthly}/月`,
+  ];
 
-  return { masked, restore, maskedCount: mIdx + aIdx + dIdx + tIdx };
+  return scrubSensitivePii(lines.join('\n'));
 }
 
 /**
@@ -1100,15 +1094,15 @@ export async function runLifeAgentQuery(
 
   if (privacyMode === 'ai-summary' && !quietEditMatch && !wantsQuickLog) {
     try {
-      // Strictly anonymize BOTH query and recent history before sending to cloud planner (0 raw merchants/amounts!)
-      const queryAnon = anonymizeTextForLlm(q, records);
-      const maskedHistory = history.slice(-4).map((h) => ({
+      // Regex-scrub ONLY sensitive PII (phones, bank cards, IDs, emails, 14+ digit order IDs) while preserving real topics/merchants!
+      const cleanQuery = scrubSensitivePii(q).text;
+      const cleanHistory = history.slice(-4).map((h) => ({
         role: h.role,
-        text: anonymizeTextForLlm(h.text.slice(0, 140), records).masked,
+        text: scrubSensitivePii(h.text.slice(0, 140)).text,
       }));
       const planRes = await postServerAiTask('agent-plan', {
-        query: queryAnon.masked,
-        history: maskedHistory,
+        query: cleanQuery,
+        history: cleanHistory,
       });
       if (planRes.ok && planRes.content) {
         const parsedPlan = JSON.parse(planRes.content) as {
@@ -1117,14 +1111,10 @@ export async function runLifeAgentQuery(
         };
         if (parsedPlan.negated) plannerNegated = true;
         if (Array.isArray(parsedPlan.tools) && parsedPlan.tools.length > 0) {
-          // Restore any anonymized placeholders (e.g. [商户1]) inside LLM-returned string args locally!
-          plannedTools = parsedPlan.tools.map((t) => {
-            const restoredArgs: Record<string, unknown> = {};
-            for (const [k, v] of Object.entries(t.args || {})) {
-              restoredArgs[k] = typeof v === 'string' ? queryAnon.restore(v).text : v;
-            }
-            return { name: t.name, args: restoredArgs };
-          });
+          plannedTools = parsedPlan.tools.map((t) => ({
+            name: t.name,
+            args: t.args && typeof t.args === 'object' ? t.args : {},
+          }));
           const TOOL_LABEL_MAP: Record<string, string> = {
             audit_duplicates: '同日重复扣款核查',
             analyze_monthly_trend: '12 个月支出曲线',
@@ -1560,10 +1550,11 @@ export async function runLifeAgentQuery(
   }
 
   // Fallback for open-ended free-text entity/merchant search if no specialized tool fired
+  let matchedOpenEndedFallback = false;
   if (answerParts.length === 0) {
     const res = toolQuerySpendByTopic(records, q);
-    toolTrace.push(`在 ${records.length} 笔本地流水里检索「${res.label}」`);
     if (res.count > 0) {
+      toolTrace.push(`在 ${records.length} 笔本地流水里检索「${res.label}」`);
       answerParts.push(
         `帮你查到了关于「${res.label}」的记录：全年共 ${res.count} 笔，累计 ¥${res.total.toLocaleString()}（均价 ¥${res.avg}），主要去处：${res.topShops.join(' · ')}。`
       );
@@ -1576,6 +1567,7 @@ export async function runLifeAgentQuery(
         explorerFilter: { query: res.label, sort: 'date-desc' },
       });
     } else {
+      matchedOpenEndedFallback = true;
       const trend = toolAnalyzeMonthlyTrend(analysis);
       answerParts.push(
         `本地账单里没有匹配「${res.label}」的商户记录。你可以换个店名，或者直接让我查「悄悄扣费和扣重」「下月每周花多少合适」「咖啡和吃喝花了多少」，也可以点下方打开全账单查账台。`
@@ -1599,30 +1591,48 @@ export async function runLifeAgentQuery(
 
   let finalAnswer = answerParts.join('\n\n');
 
-  // Optional Bidirectional Placeholder-Masked LLM Synthesis (0 raw merchants, 0 raw amounts, 0 personal notes ever leave the browser!)
+  // Real Grounded Cloud AI Synthesis (regex-scrubs ONLY phones/bank cards/IDs/emails/order IDs;
+  // sends real structured bill summary + exact local tool numbers so AI truly understands and summarizes!)
   let usedLlm = false;
   if (privacyMode === 'ai-summary' && !quietEditMatch && !wantsQuickLog) {
     const status = await checkServerAiStatus();
     if (status.configured) {
       try {
-        const { masked, restore, maskedCount } = anonymizeTextForLlm(finalAnswer, records);
-        if (maskedCount === 0) throw new Error('skip-polish-no-placeholders');
-        const polishRes = await postServerAiTask('polish', { masked });
-        if (polishRes.ok) {
-          const llmText = polishRes.content;
-          if (llmText && llmText.length > 20) {
-            const restored = restore(llmText);
-            if (restored.intact) {
-              finalAnswer = restored.text;
-              usedLlm = true;
-              toolTrace.push(`脱敏网关保护了 ${maskedCount} 处商户/金额/日期后润色并完整还原`);
-            } else {
-              toolTrace.push('检测到云端润色改写占位符，已自动保留本地精确结果');
-            }
-          }
+        const summaryRes = buildLedgerSummaryForAi(analysis, records, effectiveMarkedSubs);
+        const queryRes = scrubSensitivePii(q);
+        const uiCardsShown: string[] = [];
+        if (actionCards.subscriptions) uiCardsShown.push('续费止损勾选卡');
+        if (actionCards.duplicates) uiCardsShown.push('疑似同日重复扣款核查卡');
+        if (actionCards.budget) uiCardsShown.push('三档每周自由预算微调卡');
+
+        const localFindingsRaw = matchedOpenEndedFallback
+          ? '用户提的是开放式总结或生活咨询，未触发单一商户精确检索，请直接结合真实年度账单摘要深度分析作答。'
+          : `${finalAnswer}${uiCardsShown.length > 0 ? `\n（说明：界面下方已自动渲染可交互的${uiCardsShown.join('、')}，回复中只需提炼洞察与建议，不必逐条重复卡片里的长清单。）` : ''}`;
+        const findingsRes = scrubSensitivePii(localFindingsRaw);
+        const cleanHistory = history.slice(-4).map((h) => ({
+          role: h.role,
+          text: scrubSensitivePii(h.text.slice(0, 140)).text,
+        }));
+
+        const aiRes = await postServerAiTask('agent-answer', {
+          query: queryRes.text,
+          ledgerSummary: summaryRes.text,
+          localFindings: findingsRes.text,
+          history: cleanHistory,
+        });
+        if (aiRes.ok && aiRes.content && aiRes.content.length >= 20) {
+          finalAnswer = aiRes.content;
+          usedLlm = true;
+          const totalRedacted =
+            summaryRes.redactedCount + queryRes.redactedCount + findingsRes.redactedCount;
+          toolTrace.push(
+            totalRedacted > 0
+              ? `正则已挡住 ${totalRedacted} 处敏感号段，由云端 AI 结合账单深度总结`
+              : '已将脱敏账单摘要交给云端 AI 深度分析作答'
+          );
         }
       } catch {
-        // Fallback seamlessly
+        // Fallback seamlessly to local deterministic answer
       }
     }
   }

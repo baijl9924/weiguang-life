@@ -661,7 +661,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           <button
             type="button"
             onClick={onOpenImportDrawer}
-            aria-label="导入我的微信或支付宝账单，原始明细 0 上传"
+            aria-label="导入我的微信或支付宝账单，正则脱敏后 AI 深度总结"
             className="pressable group relative flex w-full items-center gap-3 rounded-2xl border border-dashed border-[#2A1C12]/24 bg-[#FFFDF8]/92 px-3.5 py-2.5 text-left transition-colors hover:border-[#2A1C12]/52 hover:bg-white"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2A1C12]/8 text-[#4E3A2C] transition-colors group-hover:bg-[#2A1C12] group-hover:text-[#F8F2E4]">
@@ -672,7 +672,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 {analysis.isSample ? '导入我的微信 / 支付宝账单' : '补导或管理微信 / 支付宝账单'}
               </span>
               <span className="mt-0.5 block truncate text-[10.5px] text-[#68503E]">
-                双账单可合并 · 0 上传，脱敏 AI 总结
+                双账单合并 · 正则脱敏，AI 深度总结
               </span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#2A1C12]/24 bg-[#FAF4E8] px-2.5 py-1 text-[11.5px] font-semibold text-[#2A1C12] transition-colors group-hover:border-[#2A1C12] group-hover:bg-[#2A1C12] group-hover:text-[#FCE8BA]">

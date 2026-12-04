@@ -1,4 +1,5 @@
 import type { AiRefinement, LifeAnalysis, PrivacyMode } from '../types';
+import { scrubSensitivePii } from './piiScrubber';
 
 export interface ServerAiStatus {
   configured: boolean;
@@ -35,7 +36,7 @@ export async function checkServerAiStatus(forceRefresh = false): Promise<ServerA
 }
 
 export async function postServerAiTask(
-  task: 'whisper' | 'curate' | 'polish' | 'agent-plan',
+  task: 'whisper' | 'curate' | 'polish' | 'agent-plan' | 'agent-answer',
   payload: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<{ ok: boolean; content: string }> {
@@ -69,8 +70,9 @@ export async function postServerAiTask(
 }
 
 /**
- * Generates a warm, non-cliché personal whisper strictly from anonymized summary stats.
- * NEVER sends raw transaction rows, names, accounts, or order IDs.
+ * Generates a warm, non-cliché personal whisper from a PII-scrubbed real life summary.
+ * Regex-blocks phone numbers, bank cards, ID numbers, emails, and long order IDs while
+ * keeping real categories, favorite shops, amounts, and city footprint so AI truly understands your year.
  * Respects `privacyMode === 'local-only'` with zero network calls.
  */
 export async function requestGentleRefinement(
@@ -81,19 +83,40 @@ export async function requestGentleRefinement(
     return { whisper: analysis.defaultWhisper };
   }
 
-  const summaryLines = [
-    `时间跨度：${analysis.spanDays} 天`,
-    `真实零消费安静日：${analysis.totalQuietDays} 天`,
-    `初遇体验标签：${analysis.firstTimes.slice(0, 3).map((f) => f.stampLabel).join('、') || '日常探索'}`,
-    `久违重逢间隔：${analysis.reunions[0]?.gapDays ? `${analysis.reunions[0].gapDays} 天` : '暂无长间隔'}`,
-    `深夜消费次数：${analysis.lateNight.count} 次（多在${analysis.lateNight.peakWeekday}）`,
-    `持续扣费订阅项数：${analysis.subscriptions.length} 项`,
+  const topCats = analysis.practical.categoryBreakdown
+    .slice(0, 3)
+    .map((c) => `${c.name} ¥${c.total.toLocaleString()}（${c.pct}%）`)
+    .join('、');
+  const fav = analysis.favoritePlace;
+  const subTotal = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
+  const visitedCities = analysis.cityFootprint.visitedCities.map((c) => c.city).slice(0, 4);
+
+  const rawSummaryLines = [
+    `时间跨度：${analysis.dateStart} 至 ${analysis.dateEnd}（${analysis.spanDays} 天，共 ${analysis.totalRecords} 笔）`,
+    `全年总支出：¥${analysis.practical.totalSpend.toLocaleString()}（主要品类：${topCats || '日常消费'}）`,
+    `零消费留白日：${analysis.totalQuietDays} 天`,
+    fav
+      ? `最常推门的老店：「${fav.name}」（去了 ${fav.visitCount} 次，累计 ¥${fav.totalAmount}，常点 ${fav.topItem}）`
+      : '最常推门的老店：消费分布很分散，喜欢四处尝鲜',
+    `初遇体验：${analysis.firstTimes.slice(0, 3).map((f) => `${f.stampLabel}·${f.record.merchant}`).join('、') || '日常探索'}`,
+    analysis.reunions[0]
+      ? `久违重逢：「${analysis.reunions[0].merchantDisplay}」（时隔 ${analysis.reunions[0].gapDays} 天再次推门）`
+      : '久违重逢：节奏稳定',
+    analysis.lateNight.count > 0
+      ? `深夜消费（22:00后）：${analysis.lateNight.count} 次，多在${analysis.lateNight.peakWeekday}，最晚一单 ${analysis.lateNight.latestOrder?.time || ''} 在「${analysis.lateNight.latestOrder?.merchant || '夜宵小馆'}」`
+      : '深夜消费：几乎无熬夜下单，作息安稳',
+    visitedCities.length > 0
+      ? `城市足迹：常驻${analysis.cityFootprint.baseCity || '熟悉城市'}，去过 ${visitedCities.join('、')}`
+      : `城市足迹：安稳扎根在${analysis.cityFootprint.baseCity || '熟悉城市'}`,
+    `持续扣费订阅：${analysis.subscriptions.length} 项（年计约 ¥${subTotal}）`,
   ].join('\n');
+
+  const summaryLines = scrubSensitivePii(rawSummaryLines).text;
 
   try {
     const candidates = (analysis.localInsights || []).slice(0, 8).map((c) => ({
       id: c.id,
-      fact: c.fact,
+      fact: scrubSensitivePii(c.fact).text,
     }));
     const { ok, content } = await postServerAiTask('whisper', {
       summary: summaryLines,

@@ -454,7 +454,7 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                 <span>{brief.badge}</span>
               </span>
               <span className="font-mono-num text-[10px] text-[#BFB2A0]">
-                第 {sceneIndex + 1} / 8 幕
+                第 {sceneIndex + 1} / 10 幕
               </span>
             </div>
 

@@ -59,7 +59,6 @@ import {
 import {
   CINEMA_SCENES,
   CinemaChrome,
-  MIDNIGHT_CARE_AMBIENT_BG,
 } from './components/CinemaChrome';
 import { CinemaScenes } from './components/CinemaScenes';
 import { CinemaInterlude } from './components/CinemaInterlude';
@@ -110,7 +109,7 @@ function loadPersistedState(): PersistedUserState {
 function getParticleTheme(
   sceneIndex: number,
   season: SeasonId,
-  journeyChapter: JourneyChapterId
+  _journeyChapter: JourneyChapterId
 ): ParticleTheme {
   if (sceneIndex === 1) {
     if (season === 'spring') return 'sakura';
@@ -118,14 +117,12 @@ function getParticleTheme(
     if (season === 'autumn') return 'leaves';
     return 'snow';
   }
-  if (sceneIndex === 3) {
-    if (journeyChapter === 'firsts') return 'fireworks';
-    if (journeyChapter === 'reunions') return 'rain';
-    return 'starlight';
-  }
-  if (sceneIndex === 4) return 'fireflies';
-  if (sceneIndex === 5) return 'leaves';
-  if (sceneIndex === 7) return 'starlight';
+  if (sceneIndex === 3) return 'dust';
+  if (sceneIndex === 4) return 'starlight';
+  if (sceneIndex === 5) return 'fireworks';
+  if (sceneIndex === 6) return 'fireflies';
+  if (sceneIndex === 7) return 'leaves';
+  if (sceneIndex === 9) return 'starlight';
   return 'dust';
 }
 
@@ -168,7 +165,7 @@ export default function App() {
   );
   const [resumeSceneIndex, setResumeSceneIndex] = useState<number | null>(() => {
     const saved = initialSaved.lastSceneIndex;
-    return typeof saved === 'number' && Number.isInteger(saved) && saved >= 1 && saved <= 7
+    return typeof saved === 'number' && Number.isInteger(saved) && saved >= 1 && saved <= 9
       ? saved
       : null;
   });
@@ -230,6 +227,7 @@ export default function App() {
   const touchScrollableRef = useRef<HTMLElement | null>(null);
   const touchHorizScrollRef = useRef<HTMLElement | null>(null);
   const touchDraggingRef = useRef(false);
+  const lastSwipeAtRef = useRef(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const activeBarRef = useRef<HTMLSpanElement | null>(null);
   const sceneElapsedRef = useRef(0);
@@ -277,12 +275,14 @@ export default function App() {
     const SCENE_ART_MAP: Record<number, string[]> = {
       0: ['./art/prologue-panorama.webp'],
       1: ['./art/season-spring.webp', './art/season-summer.webp', './art/season-autumn.webp', './art/season-winter.webp'],
-      2: ['./art/care-cafe-scene.webp', './art/care-midnight-scene.webp'],
-      3: ['./art/journey-wander-scene.webp', './art/first-times-hero.webp'],
-      4: ['./art/reunion-shop-scene.webp', './art/highlight-treat-scene.webp'],
-      5: ['./art/desk-receipt-bg.webp'],
-      6: ['./art/desk-receipt-bg.webp'],
+      2: ['./art/care-cafe-scene.webp'],
+      3: ['./art/care-midnight-scene.webp'],
+      4: ['./art/journey-wander-scene.webp'],
+      5: ['./art/first-times-hero.webp'],
+      6: ['./art/highlight-treat-scene.webp'],
       7: ['./art/desk-receipt-bg.webp'],
+      8: ['./art/desk-receipt-bg.webp'],
+      9: ['./art/desk-receipt-bg.webp'],
     };
     const urls = new Set<string>([
       ...(SCENE_ART_MAP[sceneIndex] || []),
@@ -427,9 +427,7 @@ export default function App() {
       setAutoSubIndex(0);
       setHoverPaused(false);
       if (clamped === 1) setActiveSeason(schedule.seasonReel[0] ?? 'spring');
-      if (clamped === 2) setActiveCareChapter(schedule.careChapters[0] ?? 'favorite');
-      if (clamped === 3) setActiveJourneyChapter(schedule.journeyChapters[0] ?? 'wander');
-      if (clamped === 6) setActiveCareTab(schedule.helperTabs[0] ?? 'habits');
+      if (clamped === 8) setActiveCareTab(schedule.helperTabs[0] ?? 'habits');
 
       if (prev !== clamped && playAudio) {
         cinemaAudio.setSceneMood(clamped);
@@ -563,11 +561,7 @@ export default function App() {
         setAutoSubIndex(nextSub);
         if (sceneIndex === 1) {
           setActiveSeason(schedule.seasonReel[nextSub] ?? 'spring');
-        } else if (sceneIndex === 2) {
-          setActiveCareChapter(schedule.careChapters[nextSub] ?? 'favorite');
-        } else if (sceneIndex === 3) {
-          setActiveJourneyChapter(schedule.journeyChapters[nextSub] ?? 'wander');
-        } else if (sceneIndex === 6) {
+        } else if (sceneIndex === 8) {
           setActiveCareTab(schedule.helperTabs[nextSub] ?? 'habits');
         }
       }
@@ -650,7 +644,7 @@ export default function App() {
   const handleSelectCareTab = useCallback(
     (tab: HelperTabId) => {
       setActiveCareTab(tab);
-      if (sceneIndex === 6 && autoPlay) {
+      if (sceneIndex === 8 && autoPlay) {
         const idx = schedule.helperTabs.indexOf(tab);
         if (idx >= 0) {
           handleSeekSubStep(idx);
@@ -825,6 +819,9 @@ export default function App() {
       const axis = touchAxisRef.current;
       const sc = touchScrollableRef.current;
       const hsc = touchHorizScrollRef.current;
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+        lastSwipeAtRef.current = performance.now();
+      }
 
       touchStartYRef.current = null;
       touchStartXRef.current = null;
@@ -878,9 +875,14 @@ export default function App() {
     const started = cinemaAudio.start();
     setSoundOn(started);
     setAutoPlay(false);
+    // Sample mode skips darkroom overlay and enters Act 2 immediately; real imported bills show crisp 1s darkroom ritual!
+    if (isSample) {
+      triggerSceneTransition(1, true);
+      return;
+    }
     setDevelopingOpen(true);
     void runAiMemoryCuration(effectiveRecords, privacyMode === 'ai-summary' && allowCloudCurator);
-  }, [effectiveRecords, privacyMode, allowCloudCurator, runAiMemoryCuration]);
+  }, [isSample, triggerSceneTransition, effectiveRecords, privacyMode, allowCloudCurator, runAiMemoryCuration]);
 
   const handleFinishDeveloping = useCallback(() => {
     setDevelopingOpen(false);
@@ -945,13 +947,7 @@ export default function App() {
         if (sceneIndex === 1) {
           const idx = schedule.seasonReel.indexOf(activeSeason);
           if (idx >= 0) handleSeekSubStep(idx);
-        } else if (sceneIndex === 2) {
-          const idx = schedule.careChapters.indexOf(activeCareChapter);
-          if (idx >= 0) handleSeekSubStep(idx);
-        } else if (sceneIndex === 3) {
-          const idx = schedule.journeyChapters.indexOf(activeJourneyChapter);
-          if (idx >= 0) handleSeekSubStep(idx);
-        } else if (sceneIndex === 6) {
+        } else if (sceneIndex === 8) {
           const idx = schedule.helperTabs.indexOf(activeCareTab);
           if (idx >= 0) handleSeekSubStep(idx);
         }
@@ -962,16 +958,42 @@ export default function App() {
   }, [
     sceneIndex,
     schedule.seasonReel,
-    schedule.careChapters,
-    schedule.journeyChapters,
     schedule.helperTabs,
     activeSeason,
-    activeCareChapter,
-    activeJourneyChapter,
     activeCareTab,
     handleSeekSubStep,
     showToast,
   ]);
+
+  // Tap-anywhere Stories navigation on Story Acts 1..7 (ignores buttons, inputs, cards, swipes & selections)
+  const handleStageTap = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      if (interactionLocked || touchDraggingRef.current) return;
+      if (performance.now() - lastSwipeAtRef.current < 320) return;
+      if (sceneIndex < 1 || sceneIndex > 7) return;
+      const sel = window.getSelection?.();
+      if (sel && sel.toString().trim().length > 0) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'button, a, input, textarea, select, label, summary, details, [role="button"], [role="tab"], [role="radio"], [data-no-stage-tap="true"]'
+        )
+      ) {
+        return;
+      }
+
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const relX = (e.clientX - rect.left) / rect.width;
+      if (relX < 0.28) {
+        goPrev();
+      } else {
+        goNext();
+      }
+    },
+    [interactionLocked, sceneIndex, goPrev, goNext]
+  );
 
   const handleTogglePlaybackRate = useCallback(() => {
     setPlaybackRate((prev) => {
@@ -1042,7 +1064,7 @@ export default function App() {
         const idx = reel.indexOf(prev);
         return reel[(idx + 1) % reel.length] ?? reel[0];
       });
-    }, 5200);
+    }, 2400);
     return () => window.clearInterval(timer);
   }, [sceneIndex, autoPlay, seasonCruisePaused, hoverPaused, interactionLocked, schedule.seasonReel]);
 
@@ -1401,14 +1423,11 @@ export default function App() {
   const rawSubDurationMs =
     currentSceneSpec?.subDurations[autoSubIndex] ?? currentSceneSpec?.subDurations[0] ?? 2600;
   const currentSubDurationMs = Math.round(rawSubDurationMs / playbackRate);
-  const ambientBg =
-    sceneIndex === 2 && activeCareChapter === 'midnight'
-      ? MIDNIGHT_CARE_AMBIENT_BG
-      : CINEMA_SCENES[sceneIndex]?.ambientBg;
+  const ambientBg = CINEMA_SCENES[sceneIndex]?.ambientBg;
 
   const renderSceneSlot = (idx: number, isActiveSlot: boolean) => {
     const slotSeason = idx === 1 ? activeSeason : 'spring';
-    const slotJourney = idx === 3 ? activeJourneyChapter : 'wander';
+    const slotJourney = idx === 4 ? activeJourneyChapter : 'wander';
     return (
       <CinemaScenes
         sceneIndex={idx}
@@ -1423,11 +1442,11 @@ export default function App() {
         onSelectCareChapter={handleSelectCareChapter}
         activeJourneyChapter={slotJourney}
         onSelectJourneyChapter={handleSelectJourneyChapter}
-        activeCareTab={idx === 6 ? activeCareTab : 'subs'}
+        activeCareTab={idx === 8 ? activeCareTab : 'subs'}
         activeFilmTitle={effectiveFilmTitle}
         autoPlay={isActiveSlot && autoPlay}
         autoSubIndex={isActiveSlot ? autoSubIndex : 0}
-        currentSubDurationMs={isActiveSlot ? currentSubDurationMs : 2600}
+        currentSubDurationMs={isActiveSlot ? currentSubDurationMs : 2400}
         interludeActive={false}
         whisper={effectiveWhisper}
         aiCareNote={aiCareNote}
@@ -1442,6 +1461,7 @@ export default function App() {
         chosenMoodLine={chosenMoodLine}
         resumeSceneIndex={idx === 0 ? resumeSceneIndex : null}
         onOpenCuratorModal={handleOpenCuratorModal}
+        onOpenMobileAgent={handleOpenMobileAgent}
         onToggleMarkSub={handleToggleMarkSub}
         onDownloadSubsIcs={handleDownloadSubsIcs}
         onDownloadMarkdown={handleDownloadMarkdown}
@@ -1495,7 +1515,7 @@ export default function App() {
           <CinemaChrome
             sceneIndex={sceneIndex}
             activeCareChapter={activeCareChapter}
-            forceDarkChrome={sceneIndex === 7 && finaleRevealed && posterFinish === 'midnight'}
+            forceDarkChrome={sceneIndex === 9 && finaleRevealed && posterFinish === 'midnight'}
             barWeights={barWeights}
             autoPlay={autoPlay}
             playbackRate={playbackRate}
@@ -1524,12 +1544,15 @@ export default function App() {
             onOpenMobileAgent={handleOpenMobileAgent}
           />
 
-          {/* Mature Open-Source Motion 14 AnimatePresence 8-Act Stage Deck */}
+          {/* Mature Open-Source Motion 14 AnimatePresence 10-Act Stage Deck (Tap right 72% to advance on Story Acts 1..7) */}
           <main
             data-testid="cinema-multi-stage"
             data-tx-kind={activeTxKind}
             data-tx-mode={txMode}
-            className="report-stage-clip relative h-full w-full overflow-hidden"
+            onClick={handleStageTap}
+            className={`report-stage-clip relative h-full w-full overflow-hidden ${
+              sceneIndex >= 1 && sceneIndex <= 7 ? 'cursor-pointer' : ''
+            }`}
           >
             <div
               ref={activeLayerRef}

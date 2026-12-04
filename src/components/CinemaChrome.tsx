@@ -32,6 +32,10 @@ export interface CinemaSceneMeta {
 export const MIDNIGHT_CARE_AMBIENT_BG =
   'radial-gradient(ellipse 75% 65% at 50% 25%, #2A1E15 0%, #0D0D14 64%, #06060A 100%)';
 
+/**
+ * Clean 10-Act Single-Line Story Map (zero nested scene tabs!):
+ * 0 启封 → 1 四季 → 2 老店 → 3 夜灯 → 4 足迹 → 5 初遇 → 6 高光 → 7 留白 → 8 省心 → 9 终幕
+ */
 export const CINEMA_SCENES: CinemaSceneMeta[] = [
   {
     id: 'cover',
@@ -47,22 +51,38 @@ export const CINEMA_SCENES: CinemaSceneMeta[] = [
     chromeTheme: 'dark',
     chromeTone: 'dark',
     ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 35%, #2E251E 0%, #171310 68%, #0E0B09 100%)',
-    nextHint: '照顾自己',
+    nextHint: '偏爱老店',
   },
   {
-    id: 'care',
-    shortLabel: '照顾',
+    id: 'favorite',
+    shortLabel: '老店',
     chromeTheme: 'vermilion',
     chromeTone: 'vermilion',
     ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 35%, #5C1414 0%, #26080A 68%, #140406 100%)',
-    nextHint: '走过的路',
+    nextHint: '最晚那盏灯',
   },
   {
-    id: 'journey',
+    id: 'midnight',
+    shortLabel: '夜灯',
+    chromeTheme: 'dark',
+    chromeTone: 'dark',
+    ambientBg: MIDNIGHT_CARE_AMBIENT_BG,
+    nextHint: '城市足迹',
+  },
+  {
+    id: 'wander',
     shortLabel: '足迹',
     chromeTheme: 'dark',
     chromeTone: 'dark',
     ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 30%, #152852 0%, #080D24 68%, #040714 100%)',
+    nextHint: '初遇与重逢',
+  },
+  {
+    id: 'milestones',
+    shortLabel: '初遇',
+    chromeTheme: 'dark',
+    chromeTone: 'dark',
+    ambientBg: 'radial-gradient(ellipse 80% 70% at 50% 30%, #241F42 0%, #110F22 68%, #080712 100%)',
     nextHint: '高光犒赏',
   },
   {
@@ -128,14 +148,13 @@ export interface CinemaChromeProps {
 }
 
 /**
- * Ultra-minimal 7-Act Story Chrome scoped cleanly INSIDE the 9:16 stage frame.
- * Adapts smoothly across light paper, vermilion poster, and obsidian midnight scenes
- * while staying mathematically zero-overflow down to 375px mobile width.
+ * 10-Act Story Chrome scoped inside the stage frame.
+ * Gives mobile/tablet users a prominent, thumb-zone "问微光" Agent pill in the bottom dock
+ * while keeping the top bar ultra-clean across all 10 acts.
  */
 export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
   sceneIndex,
   forceDarkChrome = false,
-  activeCareChapter = 'favorite',
   barWeights,
   autoPlay,
   playbackRate,
@@ -146,12 +165,10 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
   isSample,
   sourceLabel,
   privacyMode,
-  txMode: _txMode,
   nextTxHint,
   onSelectScene,
   onPrev,
   onNext,
-  onCycleTxMode: _onCycleTxMode,
   onToggleSound,
   onToggleAutoPlay,
   onTogglePlaybackRate,
@@ -164,16 +181,13 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
   const isLast = sceneIndex === total - 1;
 
   const baseTheme = CINEMA_SCENES[sceneIndex]?.chromeTheme ?? 'dark';
-  const tone: CinemaChromeTheme =
-    forceDarkChrome || (sceneIndex === 2 && activeCareChapter === 'midnight')
-      ? 'dark'
-      : baseTheme;
+  const tone: CinemaChromeTheme = forceDarkChrome ? 'dark' : baseTheme;
 
   const isLight = tone === 'light';
   const isVermilion = tone === 'vermilion';
 
   const pillSurface = isLight
-    ? 'border-[#2A1C12]/14 bg-[#FFFBF4]/86 text-[#2A1C12] hover:bg-[#FFFBF4]'
+    ? 'border-[#2A1C12]/14 bg-[#FFFBF4]/88 text-[#2A1C12] hover:bg-[#FFFBF4]'
     : isVermilion
       ? 'border-[#FFF5E4]/25 bg-[#5E110E]/52 text-[#FFF8EE] hover:bg-[#5E110E]/74'
       : 'border-white/16 bg-[#171310]/68 text-[#F5EAD8] hover:bg-[#171310]/88';
@@ -195,12 +209,12 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
 
   return (
     <>
-      {/* Top Floating 7-Act Story Progress Reel + Ultra-Minimal Controls */}
+      {/* Top Floating 10-Act Story Progress Reel + Ultra-Minimal Controls */}
       <div className="pointer-events-none absolute top-0 right-0 left-0 z-40 px-3 pt-2.5 sm:px-3.5">
         <div
           className="pointer-events-auto flex items-center gap-1"
           role="tablist"
-          aria-label="年度报告八幕分镜进度"
+          aria-label="年度报告十幕分镜进度"
         >
           {CINEMA_SCENES.map((sc, idx) => {
             const passed = idx < sceneIndex;
@@ -218,7 +232,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                 aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
                 data-bar-weight={weight}
                 onClick={() => onSelectScene(idx)}
-                className="group relative min-w-[12px] py-1.5"
+                className="group relative min-w-[10px] py-1.5"
                 style={{ flexGrow: weight, flexShrink: 1, flexBasis: 0 }}
               >
                 <span
@@ -233,7 +247,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                       transform: `scaleX(${fillRatio})`,
                       transition: isAutoDriven
                         ? 'none'
-                        : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        : 'transform 280ms cubic-bezier(0.23, 1, 0.32, 1)',
                     }}
                   />
                 </span>
@@ -242,13 +256,13 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
           })}
         </div>
 
-        {/* Compact Top Bar: Brand Seal Left + Audio / Auto / Explorer / Privacy / Import Right (zero-overflow on 375px!) */}
+        {/* Compact Top Bar: Brand Seal Left + Clean Utility Icons Right */}
         <div className="pointer-events-auto mt-1 flex items-center justify-between gap-1.5">
           <button
             type="button"
             onClick={() => onSelectScene(0)}
             title="回到封面"
-            className={`pressable inline-flex min-w-0 shrink items-center gap-1.5 rounded-full border px-1.5 py-0.5 transition-colors duration-300 sm:px-2.5 sm:py-1 ${pillSurface}`}
+            className={`pressable inline-flex min-w-0 shrink items-center gap-1.5 rounded-full border px-2 py-0.5 transition-colors duration-300 sm:px-2.5 sm:py-1 ${pillSurface}`}
           >
             <span
               aria-hidden="true"
@@ -259,13 +273,13 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
               <span>慢</span>
               <span>账</span>
             </span>
-            <span className="font-cinema max-w-[52px] truncate text-[11.5px] tracking-[0.04em] sm:max-w-[124px] sm:text-[12.5px] sm:tracking-[0.06em]">
+            <span className="font-cinema max-w-[78px] truncate text-[12px] tracking-[0.04em] sm:max-w-[128px] sm:text-[12.5px] sm:tracking-[0.06em]">
               {isSample ? '微光慢账' : sourceLabel}
             </span>
           </button>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            {/* Spinning Vinyl Adaptive Scene-Soundtrack Toggle */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Sound Toggle */}
             <button
               type="button"
               onClick={onToggleSound}
@@ -281,7 +295,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                   ? `♪ ${currentTrack.titleCn}（${currentTrack.instrumentTag}）· 点击静音`
                   : `开启背景纯音乐 · ${currentTrack.titleCn}`
               }
-              className={`pressable inline-flex h-[26px] w-[26px] items-center justify-center rounded-full border transition-colors duration-300 sm:h-7 sm:w-7 ${pillSurface}`}
+              className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
             >
               {soundOn ? (
                 <Disc3 className="vinyl-spinning h-3.5 w-3.5" strokeWidth={1.9} />
@@ -290,61 +304,31 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
               )}
             </button>
 
-            {/* Auto-Play + Speed Toggle */}
+            {/* Auto-Play Toggle */}
             {!isLast && (
-              <>
-                <button
-                  type="button"
-                  onClick={onToggleAutoPlay}
-                  aria-label={autoPlay ? '暂停自动放映' : '开启自动放映'}
-                  title={autoPlay ? '暂停自动播放' : '自动连续放映'}
-                  className={`pressable inline-flex h-[26px] w-[26px] items-center justify-center rounded-full border transition-colors duration-300 sm:h-7 sm:w-7 ${pillSurface}`}
-                >
-                  {autoPlay ? (
-                    <Pause className="h-3 w-3" strokeWidth={2.2} />
-                  ) : (
-                    <Play className="h-3 w-3 translate-x-[0.5px]" strokeWidth={2.2} />
-                  )}
-                </button>
-                {autoPlay && (
-                  <button
-                    type="button"
-                    onClick={onTogglePlaybackRate}
-                    aria-label={`切换放映倍速，当前 ${playbackRate} 倍速`}
-                    title="切换放映速度（1× / 1.4×）"
-                    className={`font-mono-num pressable inline-flex h-[26px] items-center justify-center rounded-full border px-1.5 text-[10px] font-semibold transition-colors duration-300 sm:h-7 sm:px-2 sm:text-[10.5px] ${pillSurface}`}
-                  >
-                    {playbackRate}×
-                  </button>
+              <button
+                type="button"
+                onClick={onToggleAutoPlay}
+                aria-label={autoPlay ? '暂停自动放映' : '开启自动放映'}
+                title={autoPlay ? '暂停自动播放' : '自动连续放映'}
+                className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
+              >
+                {autoPlay ? (
+                  <Pause className="h-3 w-3" strokeWidth={2.2} />
+                ) : (
+                  <Play className="h-3 w-3 translate-x-[0.5px]" strokeWidth={2.2} />
                 )}
-              </>
+              </button>
             )}
 
-            {/* Mobile/Tablet Top-Bar Agent Trigger */}
-            <button
-              type="button"
-              onClick={onOpenMobileAgent}
-              aria-label="打开问微光生活助手"
-              className={`pressable inline-flex h-[28px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors duration-200 sm:h-7 lg:hidden ${
-                isLight
-                  ? 'border-[#2A1C12]/16 bg-[#2A1C12] text-[#E6BC72]'
-                  : isVermilion
-                    ? 'border-[#FFF5E2]/35 bg-[#5E110E]/82 text-[#FFF5E2]'
-                    : 'border-[#E6BC72]/45 bg-[#1E1813]/88 text-[#E6BC72]'
-              }`}
-            >
-              <MessageSquareText className="h-3 w-3" strokeWidth={2.1} />
-              <span>问微光</span>
-            </button>
-
-            {/* Full Bill Explorer Trigger (shown cleanly once past Cover 0) */}
+            {/* Full Bill Explorer Trigger (scenes 1..9) */}
             {!isFirst && (
               <button
                 type="button"
                 onClick={onOpenBillExplorer}
                 aria-label="打开查账台"
                 title="查账台 · 搜全账单"
-                className={`pressable inline-flex h-[26px] w-[26px] items-center justify-center rounded-full border transition-colors duration-300 sm:h-7 sm:w-7 ${pillSurface}`}
+                className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
               >
                 <Search className="h-3.5 w-3.5" strokeWidth={2} />
               </button>
@@ -356,19 +340,19 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
               onClick={() => onOpenDrawer('privacy')}
               aria-label="隐私与模式设置"
               title={privacyMode === 'local-only' ? '纯本地零上传' : '脱敏润色已开'}
-              className={`pressable inline-flex h-[26px] w-[26px] items-center justify-center rounded-full border transition-colors duration-300 sm:h-7 sm:w-7 ${pillSurface}`}
+              className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center rounded-full border transition-colors duration-300 ${pillSurface}`}
             >
               <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.9} />
             </button>
 
-            {/* Import Real WeChat/Alipay Bill (hidden on Cover 0 where the prominent hero dropzone lives!) */}
+            {/* Import Real WeChat/Alipay Bill (scenes 1..9) */}
             {!isFirst && (
               <button
                 type="button"
                 onClick={() => onOpenDrawer('import')}
                 aria-label="导入微信或支付宝账单"
                 title="导入微信 / 支付宝账单"
-                className={`pressable inline-flex h-[26px] w-[26px] items-center justify-center gap-1 rounded-full text-[11px] font-semibold transition-colors duration-300 sm:h-7 sm:w-7 lg:w-auto lg:px-2.5 ${
+                className={`pressable inline-flex h-[28px] w-[28px] items-center justify-center gap-1 rounded-full text-[11.5px] font-semibold transition-colors duration-300 sm:w-auto sm:px-2.5 ${
                   isLight
                     ? 'bg-[#B72621] text-[#FFF9F0] hover:bg-[#9C1D19]'
                     : isVermilion
@@ -376,19 +360,19 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                       : 'bg-[#FCE8BA] text-[#1A1106] hover:bg-white'
                 }`}
               >
-                <Upload className="h-3 w-3" strokeWidth={2.2} />
-                <span className="hidden lg:inline">导账单</span>
+                <Upload className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <span className="hidden sm:inline">导账单</span>
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Whisper-Quiet Adaptive Track Switch Pill (fades cleanly above bottom nav without blocking content) */}
+      {/* Whisper-Quiet Adaptive Track Switch Pill */}
       {soundOn && (
         <div
           aria-live="polite"
-          className={`pointer-events-none absolute right-0 bottom-[42px] left-0 z-30 flex justify-center transition-opacity duration-500 ${
+          className={`pointer-events-none absolute right-0 bottom-[52px] left-0 z-30 flex justify-center transition-opacity duration-500 ${
             trackBannerVisible ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -409,26 +393,26 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
         </div>
       )}
 
-      {/* Bottom Delicate Multi-Way Navigation & Gentle Transition Switcher */}
+      {/* Bottom Bar: Navigation Left/Center + Prominent Thumb-Zone "问微光" Agent Pill on Mobile/Tablet (<lg) */}
       {!isFirst && (
-        <div className="pointer-events-none absolute right-0 bottom-2.5 left-0 z-30 flex items-center justify-center px-3">
+        <div className="pointer-events-none absolute right-0 bottom-2.5 left-0 z-30 flex items-center justify-between gap-2 px-3.5 lg:justify-center">
           <div
-            className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 backdrop-blur-sm transition-colors duration-300 ${
+            className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border px-1.5 py-1 backdrop-blur-md transition-colors duration-300 ${
               isLight
-                ? 'border-[#2A1C12]/12 bg-[#FFFBF4]/76 text-[#3E2C1E]'
+                ? 'border-[#2A1C12]/14 bg-[#FFFBF4]/88 text-[#3E2C1E]'
                 : isVermilion
-                  ? 'border-[#FFF5E4]/22 bg-[#4A0D0B]/54 text-[#FFF4E2]'
-                  : 'border-white/14 bg-[#171310]/68 text-[#F5EAD8]'
+                  ? 'border-[#FFF5E4]/24 bg-[#4A0D0B]/62 text-[#FFF4E2]'
+                  : 'border-white/16 bg-[#171310]/76 text-[#F5EAD8]'
             }`}
           >
             <button
               type="button"
               onClick={onPrev}
               aria-label="上一幕"
-              title="上一幕（可下拉或右滑）"
-              className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+              title="上一幕（可点画面左侧或下拉）"
+              className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-80 hover:opacity-100"
             >
-              <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2} />
+              <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.1} />
             </button>
 
             {autoPlay && !isLast ? (
@@ -459,9 +443,9 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                   onClick={onNext}
                   aria-label={`下一幕：${nextLabel}`}
                   title="跳过到下一幕"
-                  className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+                  className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-80 hover:opacity-100"
                 >
-                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={2} />
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.1} />
                 </button>
               </div>
             ) : !isLast && nextScene ? (
@@ -469,27 +453,37 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
                 type="button"
                 onClick={onNext}
                 aria-label={`下一幕：${nextLabel}`}
-                title="下一幕（支持上滑、左滑或点击）"
-                className="swipe-cue pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] tracking-[0.06em]"
+                title="下一幕（轻点画面或上滑均可）"
+                className="pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] tracking-[0.04em]"
               >
                 <span>
-                  {nextLabel}
-                  {nextTxHint ? ` · ${nextTxHint}` : ''}
+                  {sceneIndex === 1 ? `点屏继续 · ${nextLabel}` : nextLabel}
+                  {sceneIndex !== 1 && nextTxHint ? ` · ${nextTxHint}` : ''}
                 </span>
-                <ChevronRight className="h-3 w-3 opacity-80" strokeWidth={2} />
+                <ChevronRight className="h-3 w-3 opacity-80" strokeWidth={2.1} />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => onSelectScene(0)}
                 aria-label="回到启封封面"
-                className="pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] tracking-[0.06em] opacity-85 hover:opacity-100"
+                className="pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] tracking-[0.04em] opacity-90 hover:opacity-100"
               >
                 <span>回封面重看</span>
               </button>
             )}
-
           </div>
+
+          {/* Prominent Mobile/Tablet Thumb-Zone "问微光" Agent Pill (<lg) */}
+          <button
+            type="button"
+            onClick={onOpenMobileAgent}
+            aria-label="打开问微光生活助手"
+            className="pressable pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#E6BC72]/70 bg-[#1B1511]/94 px-3.5 text-[12.5px] font-semibold text-[#FCE8BA] shadow-[0_10px_24px_-6px_rgba(0,0,0,0.58)] backdrop-blur-md hover:bg-[#261E18] lg:hidden"
+          >
+            <MessageSquareText className="h-3.5 w-3.5 text-[#E6BC72]" strokeWidth={2.2} />
+            <span>问微光</span>
+          </button>
         </div>
       )}
     </>

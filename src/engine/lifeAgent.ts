@@ -605,8 +605,8 @@ function deriveExplorerFilterFromQuery(
 }
 
 /**
- * Proactive Scene-Aware Agent Emergence (Strictly Aligned with the 8-Scene Map 0..7):
- * 0: 启封 | 1: 四季 | 2: 照顾 | 3: 足迹 | 4: 留白 | 5: 省心 | 6: 终幕
+ * Proactive Scene-Aware Agent Emergence (Strictly Aligned with the 10-Act Linear Map 0..9):
+ * 0 启封 | 1 四季 | 2 老店 | 3 夜灯 | 4 足迹 | 5 初遇重逢 | 6 高光 | 7 留白 | 8 省心 | 9 终幕
  */
 export function buildProactiveSceneBrief(
   sceneIndex: number,
@@ -618,7 +618,7 @@ export function buildProactiveSceneBrief(
   const bp = getSafeBudgetPlan(analysis);
   const totalSubsAnnual = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
 
-  // Scene 0: 启封 (Cover Dual-Hero)
+  // Scene 0: 启封
   if (sceneIndex === 0) {
     return {
       badge: '当前账单已就绪 · 可查账与止损',
@@ -627,7 +627,7 @@ export function buildProactiveSceneBrief(
         `全年实花 ¥${p.totalSpend.toLocaleString()} · 留白 ${analysis.totalQuietDays} 天 · 续费 ${analysis.subscriptions.length} 项${dups.length > 0 ? ` · 疑似重复 ${dups.length} 组` : ''}`,
       ],
       headline: `${analysis.dateEnd.slice(0, 4)} 这本账已经读完，想先看哪一块？`,
-      detail: `既可以慢慢翻看这一年认真生活的 8 幕胶片，也能直接让我帮你揪出悄悄扣费、核对疑似扣重、算出下个月每周花多少最从容。`,
+      detail: `既可以点屏顺畅看完这一年认真生活的 10 幕胶片，也能直接让我帮你揪出悄悄扣费、核对疑似扣重、算出下个月每周花多少最从容。`,
       metrics: [
         { label: '全年总支出', value: `¥${p.totalSpend.toLocaleString()}`, highlight: true },
         { label: '零消费留白', value: `${analysis.totalQuietDays} 天` },
@@ -646,7 +646,7 @@ export function buildProactiveSceneBrief(
     };
   }
 
-  // Scene 1: 四季 (Four Seasons)
+  // Scene 1: 四季
   if (sceneIndex === 1) {
     const trend = toolAnalyzeMonthlyTrend(analysis);
     return {
@@ -684,36 +684,22 @@ export function buildProactiveSceneBrief(
     };
   }
 
-  // Scene 2: 照顾 (偏爱老店 + 深夜独白)
+  // Scene 2: 老店 (偏爱老店)
   if (sceneIndex === 2) {
     const fav = analysis.favoritePlace;
-    const ln = analysis.lateNight;
     const diningBucket = p.categoryBreakdown.find((c) => c.name === '餐饮吃喝');
     const diningTotal = diningBucket ? diningBucket.total : toolQuerySpendByTopic(records, '餐饮美食').total;
     return {
-      badge: '偏爱老店 · 深夜关怀',
-      toolTrace: [
-        '已滤除水电、通勤与平台杂项，锁定最常光顾的老店',
-        ln.count > 0
-          ? `统计 22:00 后下单记录：最晚 ${ln.latestOrder?.time || '--'}，常晚归在${ln.peakWeekday}`
-          : '统计 22:00 后下单记录：全年作息规律清爽',
-      ],
-      headline:
-        fav && ln.count > 0
-          ? `「${fav.name}」与「${ln.peakWeekday}」的夜灯，陪你稳稳接住了日常`
-          : fav
-            ? `「${fav.name}」陪你走过 ${fav.visitCount} 个熟悉瞬间`
-            : ln.count > 0
-              ? `高频晚归集中在「${ln.peakWeekday}」夜晚`
-              : '你的饮食和作息节奏都很安稳',
-      detail:
-        ln.count > 0
-          ? `全年餐饮吃喝累计 ¥${diningTotal.toLocaleString()}，深夜亮灯 ${ln.count} 次（¥${Math.round(ln.totalAmount)}）。如果「${ln.peakWeekday}」常晚收尾，试着提前半小时给自己留出歇口气的缓冲。`
-          : `全年餐饮吃喝累计 ¥${diningTotal.toLocaleString()}，十点后几乎没有疲惫下单，你把夜晚稳稳留给了休息。`,
+      badge: '年度偏爱 · 精神据点',
+      toolTrace: ['已锁定最常反复光顾的生活老店与全年吃喝节奏'],
+      headline: fav
+        ? `「${fav.name}」陪你走过 ${fav.visitCount} 个熟悉瞬间`
+        : '你的日常饮食节奏很安稳',
+      detail: `全年餐饮吃喝累计 ¥${diningTotal.toLocaleString()}。想细看咖啡、吃喝分别花了多少，直接点下面一键拆分。`,
       metrics: [
         { label: '最爱老店', value: fav ? `${fav.visitCount} 次` : '--', highlight: true },
-        { label: '高频晚归', value: ln.count > 0 ? ln.peakWeekday : '规律' },
-        { label: '深夜总计', value: `¥${Math.round(ln.totalAmount)}` },
+        { label: '吃喝累计', value: `¥${diningTotal.toLocaleString()}` },
+        { label: '重逢频率', value: fav ? `每 ${fav.avgEveryDays} 天` : '稳当' },
       ],
       actions: [
         {
@@ -722,36 +708,66 @@ export function buildProactiveSceneBrief(
           kind: 'ask-followup',
           followupPrompt: '我今年在咖啡和吃喝上分别花了多少？',
         },
+        { id: 'act-exp-fav', label: '查餐饮明细', kind: 'open-explorer', explorerFilter: { category: '餐饮吃喝' } },
+      ],
+    };
+  }
+
+  // Scene 3: 夜灯 (最晚那盏灯)
+  if (sceneIndex === 3) {
+    const ln = analysis.lateNight;
+    return {
+      badge: '深夜亮灯 · 温柔护航',
+      toolTrace: [
+        ln.count > 0
+          ? `统计 22:00 后下单记录：最晚 ${ln.latestOrder?.time || '--'}，常晚归在${ln.peakWeekday}`
+          : '统计 22:00 后下单记录：全年作息规律清爽',
+      ],
+      headline:
+        ln.count > 0
+          ? `全年 ${ln.count} 次深夜亮灯，最常集中在「${ln.peakWeekday}」`
+          : '十点后几乎没下过疲惫单，夜晚留给了休息',
+      detail:
+        ln.count > 0
+          ? `深夜花销合计 ¥${Math.round(ln.totalAmount)}。如果「${ln.peakWeekday}」常晚收尾，试着提前半小时给自己留出歇口气的缓冲。`
+          : '作息节奏很稳，晚上少点外卖既护胃又省钱。',
+      metrics: [
+        { label: '深夜次数', value: `${ln.count} 次`, highlight: true },
+        { label: '高频晚归', value: ln.count > 0 ? ln.peakWeekday : '规律' },
+        { label: '深夜总计', value: `¥${Math.round(ln.totalAmount)}` },
+      ],
+      actions: [
         {
           id: 'act-night',
           label: '深夜习惯与护航建议',
           kind: 'ask-followup',
           followupPrompt: '分析我的深夜消费习惯并给温柔护航建议',
         },
+        { id: 'act-budget-3', label: '算下月每周自由预算', kind: 'ask-followup', followupPrompt: '下个月想轻轻松松少花点，每周给自己留多少合适？' },
       ],
     };
   }
 
-  // Scene 3: 足迹 (城市游走 + 勇敢初遇 + 久违重逢)
-  if (sceneIndex === 3) {
+  // Scene 4: 足迹 (城市游走)
+  if (sceneIndex === 4) {
     const fp = analysis.cityFootprint;
     const top1 = p.topExpenses[0];
     return {
-      badge: '城市足迹 · 初遇与老店重逢',
-      toolTrace: [
-        `脱敏核验常驻原点「${fp.baseCity || '本地'}」与 ${fp.visitedCities.length} 座到达城市`,
-        `精选 ${analysis.firstTimes.length} 次人生初体验 · 最长重逢隔 ${analysis.reunions[0]?.gapDays || 0} 天`,
-      ],
+      badge: '跨城足迹 · 远方的风',
+      toolTrace: [`脱敏核验常驻原点「${fp.baseCity || '本地'}」与 ${fp.visitedCities.length} 座到达城市`],
       headline: fp.stayedRooted
-        ? `同城深耕里，仍有 ${analysis.firstTimes.length} 次勇敢初遇与老店重逢`
-        : `从「${fp.baseCity}」出发走过 ${fp.visitedCities.length} 座城，装满初遇与重逢`,
+        ? `在「${fp.baseCity || '本地'}」把熟悉的一座城过出了四季质感`
+        : `从「${fp.baseCity}」出发走过 ${fp.visitedCities.length} 座城`,
       detail: top1
-        ? `为好奇心和远方付的钱最值得被记住。全年最大一笔单次支出是「${top1.merchant}」（¥${top1.amount.toFixed(0)}），点下面可以一键看全年大额结构与出行总览。`
-        : '所有地理推断均已本地脱敏，每一程出走与回头都是认真生活的坐标。',
+        ? `全年最大一笔单次支出是「${top1.merchant}」（¥${top1.amount.toFixed(0)}），点下面可以一键看全年交通出行与旅行总览。`
+        : '所有地理推断均已本地脱敏，每一程出走都是认真生活的坐标。',
       metrics: [
         { label: '到达城市', value: `${fp.visitedCities.length} 座`, highlight: true },
-        { label: '精选初遇', value: `${analysis.firstTimes.length} 次` },
-        { label: '最长重逢', value: `${analysis.reunions[0]?.gapDays || 0} 天` },
+        {
+          label: '异地停留',
+          value: `${fp.visitedCities.filter((c) => !c.isBase).reduce((s, c) => s + c.days, 0)} 天`,
+        },
+        { label: '跨城行程', value: `${Math.max(0, fp.trips.length)} 段` },
       ],
       actions: [
         {
@@ -770,19 +786,45 @@ export function buildProactiveSceneBrief(
     };
   }
 
-  // Scene 4: 高光 (为热爱买单的高光时刻 + AI 审片滤镜)
-  if (sceneIndex === 4) {
+  // Scene 5: 初遇 × 重逢
+  if (sceneIndex === 5) {
+    return {
+      badge: '勇敢初遇 · 久违重逢',
+      toolTrace: [
+        `整理 ${analysis.firstTimes.length} 次人生初体验 · 最长老店重逢隔 ${analysis.reunions[0]?.gapDays || 0} 天`,
+      ],
+      headline: `${analysis.firstTimes.length} 次第一次与隔季重逢，都在这一年落了地`,
+      detail: '一边敢迈出没试过的新鲜步子，一边又记得回到熟悉的老地方坐坐——点下面可随时查阅全账单明细。',
+      metrics: [
+        { label: '精选初遇', value: `${analysis.firstTimes.length} 次`, highlight: true },
+        { label: '最长重逢', value: `${analysis.reunions[0]?.gapDays || 0} 天` },
+        { label: '重逢老店', value: `${analysis.reunions.length} 家` },
+      ],
+      actions: [
+        { id: 'act-exp-5m', label: '核对全账单明细', kind: 'open-explorer' },
+        {
+          id: 'act-struct-5m',
+          label: '看全年大额与消费结构',
+          kind: 'ask-followup',
+          followupPrompt: '我今年最贵的几笔大额消费是什么？顺便看下消费结构',
+        },
+      ],
+    };
+  }
+
+  // Scene 6: 高光 (为热爱买单的高光时刻)
+  if (sceneIndex === 6) {
     const topJ = analysis.joyHighlights[0];
     return {
-      badge: '高光犒赏 · AI 主编审片',
+      badge: '高光犒赏 · 为热爱买单',
       toolTrace: [
-        `从 ${records.length} 笔流水中滤除非温情事务消费，提炼 ${analysis.joyHighlights.length} 帧高光犒赏`,
+        `从 ${records.length} 笔流水中提炼 ${analysis.joyHighlights.length} 帧高光犒赏`,
         topJ ? `最亮一笔：${topJ.dateCn}「${topJ.record.merchantNormalized}」¥${Math.round(topJ.record.amount)}` : '已为你保留温暖消费片段',
       ],
       headline: topJ
         ? `今年最值得的一次犒赏，是「${topJ.record.merchantNormalized}」`
         : '把钱花在真正让你发光的时刻',
-      detail: '云端 AI 主编已提前把打印店、医疗、物业缴费等事务性开销温柔移出回忆杀，同时完整保留在查账台里；你可以随时点开「审片滤镜」查看或恢复。',
+      detail: '所有原始账单都完整保留在查账台里；随时可以一键打开按金额排序或核对消费结构。',
       metrics: [
         { label: '高光瞬间', value: `${analysis.joyHighlights.length} 帧`, highlight: true },
         { label: '最大单笔', value: topJ ? `¥${Math.round(topJ.record.amount)}` : '—' },
@@ -800,8 +842,8 @@ export function buildProactiveSceneBrief(
     };
   }
 
-  // Scene 5: 留白 (零消费留白日历)
-  if (sceneIndex === 5) {
+  // Scene 7: 留白 (零消费留白日历)
+  if (sceneIndex === 7) {
     const maxQuietMonthIdx = p.quietDaysByMonth.reduce(
       (best, val, idx, arr) => (val > arr[best] ? idx : best),
       0
@@ -836,8 +878,8 @@ export function buildProactiveSceneBrief(
     };
   }
 
-  // Scene 6: 省心 (温柔体检与优化台 — 续费 / 重复扣款 / 消费结构 / 周预算)
-  if (sceneIndex === 6) {
+  // Scene 8: 省心 (温柔体检与优化台)
+  if (sceneIndex === 8) {
     return {
       badge: '温柔体检与省心优化台',
       toolTrace: [
@@ -861,7 +903,7 @@ export function buildProactiveSceneBrief(
     };
   }
 
-  // Scene 7: 终幕 (3D 典藏海报 — full 7-char persona tag with zero clipped suffix!)
+  // Scene 9: 终幕 (3D 典藏海报)
   const shortPersona = analysis.annualFilm.personaTag.slice(0, 7);
   return {
     badge: '终幕典藏海报 · 对话换装就绪',
@@ -1193,18 +1235,18 @@ export async function runLifeAgentQuery(
     answerParts.push('明白，已按你的要求跳过被否定的操作，不会误改你的报告或触发下载。');
   }
 
-  // --- 1. BI-DIRECTIONAL MUTATION TOOLS (All callbacks live-wired to 8-scene map 0..7!) ---
+  // --- 1. BI-DIRECTIONAL MUTATION TOOLS (All callbacks live-wired to 10-scene map 0..9!) ---
   if (wantsMarkSubs && analysis.subscriptions.length > 0) {
     const allIds = analysis.subscriptions.map((s) => s.id);
     mutations.onBatchMarkSubs(allIds);
-    mutations.onJumpScene(6);
+    mutations.onJumpScene(8);
     const nextMarks: Record<string, boolean> = { ...effectiveMarkedSubs };
     allIds.forEach((sid) => {
       nextMarks[sid] = true;
     });
     effectiveMarkedSubs = nextMarks;
     const totalSave = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
-    toolTrace.push(`批量将 ${allIds.length} 项持续扣费加入止损清单，并同步第 7 幕省心台`);
+    toolTrace.push(`批量将 ${allIds.length} 项持续扣费加入止损清单，并同步省心优化台`);
     executedMutations.push(`已将全部 ${allIds.length} 项持续扣费加入止损清单（年省 ¥${totalSave}）`);
     answerParts.push(
       `已经替你把全部 ${allIds.length} 项自动续费加入止损清单（一年约省 ¥${totalSave}）。下方清单里可以随时取消某一项，也可以直接导出扣费前 2 天的日历提醒。`
@@ -1224,11 +1266,11 @@ export async function runLifeAgentQuery(
     const yearStr = analysis.dateEnd.slice(0, 4) || '2026';
     const fullDate = `${yearStr}-${mm}-${dd}`;
     mutations.onSaveQuietNote(fullDate, noteText);
-    mutations.onJumpScene(5);
+    mutations.onJumpScene(7);
     toolTrace.push(`将 ${fullDate} 留白手记更新为「${noteText}」并同步终幕海报`);
     executedMutations.push(`已把 ${mm}.${dd} 留白日改写并同步至终幕海报`);
     answerParts.push(
-      `已把 ${mm}.${dd} 这天的留白日历改写成「${noteText}」，并切到第 6 幕留白日历给你核对，终幕 9:16 海报也已实时同步。`
+      `已把 ${mm}.${dd} 这天的留白日历改写成「${noteText}」，并切到留白日历给你核对，终幕 9:16 海报也已实时同步。`
     );
     metrics.push({ label: '已同步日期', value: `${mm}.${dd}`, highlight: true });
   }
@@ -1250,11 +1292,11 @@ export async function runLifeAgentQuery(
     };
     mutations.onSetPosterFinish(targetFinish);
     mutations.onRevealFinale();
-    mutations.onJumpScene(7);
-    toolTrace.push(`翻开第 8 幕终幕并切换为「${labelMap[targetFinish]}」纸面质感`);
+    mutations.onJumpScene(9);
+    toolTrace.push(`翻开终幕海报并切换为「${labelMap[targetFinish]}」纸面质感`);
     executedMutations.push(`终幕海报已切到「${labelMap[targetFinish]}」版`);
     answerParts.push(
-      `已经翻开第 8 幕终幕海报，并换成了「${labelMap[targetFinish]}」质感，现在就可以直接保存 9:16 纪念图。`
+      `已经翻开终幕海报，并换成了「${labelMap[targetFinish]}」质感，现在就可以直接保存 9:16 纪念图。`
     );
   }
 
@@ -1272,8 +1314,8 @@ export async function runLifeAgentQuery(
     const nextTitle = explicitTitle || plannedTitle || matchedAlt || alts[1] || alts[0] || analysis.annualFilm.filmTitle;
     mutations.onSelectFilmTitle(nextTitle);
     mutations.onRevealFinale();
-    mutations.onJumpScene(7);
-    toolTrace.push(`将第 8 幕终幕年度片名更新为 ${nextTitle}`);
+    mutations.onJumpScene(9);
+    toolTrace.push(`将终幕年度片名更新为 ${nextTitle}`);
     executedMutations.push(`年度终幕片名已更新为 ${nextTitle}`);
     answerParts.push(
       `已把终幕海报的年度片名换成 ${nextTitle}，可以直接保存高清 9:16 纪念图，或者继续再换一版。`
@@ -1448,7 +1490,7 @@ export async function runLifeAgentQuery(
         ? `按月均 ¥${sim.avgMonthlySpend.toLocaleString()} 测算，下个月省下 ¥${sim.target} 可行，下方卡片可直接微调三档力度：`
         : `目前月均支出约 ¥${sim.avgMonthlySpend.toLocaleString()}，硬省 ¥${sim.target} 会太紧；建议先从无痛节奏（月省 ¥${sim.achievableMonthly}，占 ${sim.savePct}%）开始，下方可随时调档：`;
     answerParts.push(budgetIntro);
-    actions.push({ id: 'jmp-opt', label: '去第 7 幕省心台', kind: 'jump-scene', sceneIndex: 6 });
+    actions.push({ id: 'jmp-opt', label: '去省心优化台', kind: 'jump-scene', sceneIndex: 8 });
   }
 
   if (wantsNight) {
@@ -1459,7 +1501,7 @@ export async function runLifeAgentQuery(
         ? `【深夜作息诊断】全年共 ${ln.count} 笔深夜消费（¥${Math.round(ln.totalAmount)}）。单次最晚停在 ${ln.latestOrder?.date.slice(5)} ${ln.latestOrder?.time}，高频晚归集中在「${ln.peakWeekday}」。建议每周${ln.peakWeekday.slice(1)} 21:00 给自己留个收工缓冲，家里备点热汤或牛奶，护胃也少花冤枉钱。`
         : '【深夜作息诊断】全年几乎没有十点后的疲惫消费，作息非常安稳。'
     );
-    actions.push({ id: 'jmp-night', label: '看第 3 幕深夜独白', kind: 'jump-scene', sceneIndex: 2 });
+    actions.push({ id: 'jmp-night', label: '看最晚那盏灯', kind: 'jump-scene', sceneIndex: 3 });
   }
 
   if (wantsTopic && !wantsQuickLog) {

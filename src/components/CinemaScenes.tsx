@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   BookOpen,
   CalendarPlus,
   Check,
@@ -18,6 +16,7 @@ import {
   Flower2,
   Heart,
   MapPin,
+  MessageSquareText,
   Play,
   RefreshCw,
   RotateCcw,
@@ -78,17 +77,6 @@ const BARCODE_WIDTHS = [
   3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 2, 1, 3, 1, 2, 3, 1, 2, 4, 1, 2, 3, 1, 2, 1, 3, 2,
 ];
 
-const CARE_CHAPTER_TABS: Array<{ id: CareChapterId; label: string }> = [
-  { id: 'favorite', label: '偏爱老店' },
-  { id: 'midnight', label: '最晚那一单' },
-];
-
-const JOURNEY_CHAPTER_TABS: Array<{ id: JourneyChapterId; label: string }> = [
-  { id: 'wander', label: '城市游走' },
-  { id: 'firsts', label: '勇敢初遇' },
-  { id: 'reunions', label: '久违重逢' },
-];
-
 const CATEGORY_BAR_COLORS = ['#2A7A5F', '#C48A3F', '#C46D53', '#4E7496', '#7B6380'];
 
 const FALLBACK_EXTRA_PERSONAS: Array<{ id: SamplePersonaId; label: string; tagline: string }> = [
@@ -96,7 +84,18 @@ const FALLBACK_EXTRA_PERSONAS: Array<{ id: SamplePersonaId; label: string; tagli
   { id: 'family', label: '新手小家', tagline: '菜场烟火 · 周末采购 · 温暖烟火' },
 ];
 
-const SCENE_RESUME_LABELS = ['启封', '四季', '照顾', '足迹', '高光', '留白', '省心', '终幕'] as const;
+const SCENE_RESUME_LABELS = [
+  '启封',
+  '四季',
+  '老店',
+  '夜灯',
+  '足迹',
+  '初遇',
+  '高光',
+  '留白',
+  '省心',
+  '终幕',
+] as const;
 
 interface BackdropProps {
   src: string;
@@ -199,6 +198,7 @@ export interface CinemaScenesProps {
   chosenMoodLine?: string;
   resumeSceneIndex?: number | null;
   onOpenCuratorModal?: () => void;
+  onOpenMobileAgent?: () => void;
   onToggleMarkSub: (subId: string) => void;
   onDownloadSubsIcs: () => void;
   onDownloadMarkdown: () => void;
@@ -235,8 +235,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   samplePersona,
   activeSeason,
   activeCareTab,
-  activeCareChapter,
-  activeJourneyChapter,
+  activeCareChapter: _activeCareChapter,
+  activeJourneyChapter: _activeJourneyChapter,
   activeFilmTitle,
   autoPlay,
   autoSubIndex,
@@ -255,6 +255,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   chosenMoodLine = '',
   resumeSceneIndex = null,
   onOpenCuratorModal,
+  onOpenMobileAgent,
   onToggleMarkSub,
   onDownloadSubsIcs,
   onDownloadMarkdown,
@@ -264,8 +265,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   onSelectPersona,
   onSelectSeason,
   onSelectCareTab,
-  onSelectCareChapter,
-  onSelectJourneyChapter,
+  onSelectCareChapter: _onSelectCareChapter,
+  onSelectJourneyChapter: _onSelectJourneyChapter,
   onSelectFilmTitle,
   onSeekSubStep,
   onHoverPauseChange,
@@ -338,18 +339,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     };
   }, [activeSeason, displaySeason]);
 
-  // Scene 3 (Journey 3-Chapter Story Act) direction tracking for horizontal glide
-  const prevJourneyIdxRef = useRef(0);
-  const activeJourneyIdx = Math.max(
-    0,
-    JOURNEY_CHAPTER_TABS.findIndex((t) => t.id === activeJourneyChapter)
-  );
-  const journeyDir: 1 | -1 = activeJourneyIdx >= prevJourneyIdxRef.current ? 1 : -1;
-  useEffect(() => {
-    prevJourneyIdxRef.current = activeJourneyIdx;
-  }, [activeJourneyIdx]);
-
-  // Scene 3 Chapter A (City Wander) montage — autonomous inside its chapter
+  // Scene 4 (City Wander) montage
   const allOtherCities = useMemo(
     () => analysis.cityFootprint.visitedCities.filter((c) => !c.isBase),
     [analysis.cityFootprint.visitedCities]
@@ -357,36 +347,31 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   const wanderDestinations = useMemo(() => allOtherCities.slice(0, 5), [allOtherCities]);
   const wanderMontage = useDreamyMontage(
     wanderDestinations.length,
-    3400,
-    isActive &&
-      sceneIndex === 3 &&
-      activeJourneyChapter === 'wander' &&
-      !analysis.cityFootprint.stayedRooted,
+    3000,
+    isActive && sceneIndex === 4 && !analysis.cityFootprint.stayedRooted,
     hoverPaused || interludeActive,
     null
   );
 
-  // Scene 3 Chapter B (First Times) montage — autonomous inside its chapter
+  // Scene 5 (Milestones: First Times + Reunions combined act)
   const [editingFirstNote, setEditingFirstNote] = useState(false);
   const [firstDraft, setFirstDraft] = useState('');
   const firstMontage = useDreamyMontage(
     analysis.firstTimes.length,
-    3200,
-    isActive && sceneIndex === 3 && activeJourneyChapter === 'firsts',
+    3400,
+    isActive && sceneIndex === 5,
     hoverPaused || editingFirstNote || interludeActive,
     null
   );
-
-  // Scene 3 Chapter C (Reunions) montage — autonomous inside its chapter
   const reunionMontage = useDreamyMontage(
     analysis.reunions.length,
-    3400,
-    isActive && sceneIndex === 3 && activeJourneyChapter === 'reunions',
+    3800,
+    isActive && sceneIndex === 5,
     hoverPaused || interludeActive,
     null
   );
 
-  // Scene 4 (Quiet Days) montage — synced cleanly to global autoPlay sub-steps!
+  // Scene 7 (Quiet Days) montage — synced cleanly to global autoPlay sub-steps!
   const allQuietDays = useMemo(() => {
     const merged = [
       ...analysis.seasons.autumn.quietDays,
@@ -402,13 +387,13 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   const [selectedQuietMonth, setSelectedQuietMonth] = useState<number | null>(null);
   const quietMontage = useDreamyMontage(
     allQuietDays.length,
-    autoPlay ? currentSubDurationMs : 3800,
-    isActive && sceneIndex === 5,
+    autoPlay ? currentSubDurationMs : 3600,
+    isActive && sceneIndex === 7,
     hoverPaused || editingQuiet || interludeActive,
-    autoPlay && isActive && sceneIndex === 5 ? autoSubIndex : null
+    autoPlay && isActive && sceneIndex === 7 ? autoSubIndex : null
   );
 
-  // Scene 6 (Gentle Checkup & Utility Workbench) local state
+  // Scene 8 (Gentle Checkup & Utility Workbench) local state
   const [expandedSubId, setExpandedSubId] = useState<string | null>(null);
   const [selectedSpendMonth, setSelectedSpendMonth] = useState<string | null>(null);
   const [discretionaryTrimPct, setDiscretionaryTrimPct] = useState(15);
@@ -416,15 +401,15 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
   const [copiedMemo, setCopiedMemo] = useState(false);
   const [quickInput, setQuickInput] = useState('');
 
-  // Scene 7 (Finale Blind-Box Reveal + 9:16 Poster) local state
+  // Scene 9 (Finale Blind-Box Reveal + 9:16 Poster) local state
   const [savedPoster, setSavedPoster] = useState(false);
   const posterCardRef = useRef<HTMLDivElement | null>(null);
   const holoGlareRef = useRef<HTMLDivElement | null>(null);
 
   // Auto-flip finale blind-box smoothly if user arrived via hands-free autoplay
   useEffect(() => {
-    if (sceneIndex === 7 && isActive && !finaleRevealed && autoPlay) {
-      const t = window.setTimeout(() => onRevealFinale(true), 1400);
+    if (sceneIndex === 9 && isActive && !finaleRevealed && autoPlay) {
+      const t = window.setTimeout(() => onRevealFinale(true), 1200);
       return () => window.clearTimeout(t);
     }
   }, [sceneIndex, isActive, finaleRevealed, autoPlay, onRevealFinale]);
@@ -524,7 +509,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     }
   };
 
-  // ==================== SCENE 0: DUAL-HERO EDITORIAL COVER (EMOTION + PROMINENT BILL IMPORT + UTILITY DIRECT) ====================
+  // ==================== SCENE 0: CLEAR 2-CHOICE EDITORIAL COVER (PICK EXPERIENCE OR IMPORT BILL + PROMINENT AGENT) ====================
   if (sceneIndex === 0) {
     const subAnnualTotal = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
     const reclaimableAnnual = Math.max(
@@ -535,7 +520,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-0-cover"
-        className={`${stageAnimClass} world-paper-cover relative flex h-full w-full flex-col justify-center gap-4 overflow-hidden px-5 pt-[60px] pb-6 sm:px-6`}
+        className={`${stageAnimClass} world-paper-cover relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[56px] pb-5 sm:px-6`}
       >
         {/* Subtle Editorial Paper Framing Accent */}
         <span
@@ -545,14 +530,14 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           岁
         </span>
 
-        {/* Upper Editorial Masthead + Framed Panorama + 3-Metric Truth Strip */}
+        {/* Top Masthead + Panoramic Window + 3-Metric Preview */}
         <div className="relative z-10">
-          <div className="stage-reveal-1 flex items-end justify-between border-b border-[#2A1C12]/12 pb-2.5">
+          <div className="stage-reveal-1 flex items-end justify-between border-b border-[#2A1C12]/12 pb-2">
             <div>
-              <p className="font-marquee tabular-nums text-[56px] leading-[0.86] font-semibold tracking-[-0.02em] text-[#B72621] sm:text-[66px]">
+              <p className="font-marquee tabular-nums text-[52px] leading-[0.86] font-semibold tracking-[-0.02em] text-[#B72621] sm:text-[62px]">
                 {yearStr}
               </p>
-              <h1 className="font-brush mt-1 text-[28px] leading-none tracking-[0.06em] text-[#2A1C12] sm:text-[32px]">
+              <h1 className="font-brush mt-1 text-[26px] leading-none tracking-[0.06em] text-[#2A1C12] sm:text-[30px]">
                 年度生活报告
               </h1>
             </div>
@@ -566,8 +551,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             </div>
           </div>
 
-          {/* Framed Panoramic Window Still */}
-          <div className="stage-reveal-2 relative mt-3 h-[126px] w-full overflow-hidden rounded-2xl shadow-[0_16px_34px_-14px_rgba(68,38,18,0.28)] sm:mt-3.5 sm:h-[154px]">
+          <div className="stage-reveal-2 relative mt-2.5 h-[116px] w-full overflow-hidden rounded-2xl shadow-[0_14px_30px_-14px_rgba(68,38,18,0.28)] sm:mt-3 sm:h-[144px]">
             <img
               src="./art/prologue-panorama.webp"
               alt="四季木窗全景画卷"
@@ -600,13 +584,12 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 <span>你的真实账单 · 仅存本机</span>
               </span>
             )}
-            <p className="font-hand absolute right-3.5 bottom-2.5 left-3.5 whitespace-nowrap text-[15px] leading-snug text-[#FFF9EE] sm:text-[17px]">
+            <p className="font-hand absolute right-3.5 bottom-2 left-3.5 whitespace-nowrap text-[15px] leading-snug text-[#FFF9EE] sm:text-[17px]">
               “这一年过得真快，账单都替你记着。”
             </p>
           </div>
 
-          {/* 3-Metric Real-Truth Preview Strip */}
-          <div className="stage-reveal-2 mt-3 grid grid-cols-3 divide-x divide-[#2A1C12]/12 rounded-2xl border border-[#2A1C12]/10 bg-[#FFFBF3]/82 py-2.5 text-center">
+          <div className="stage-reveal-2 mt-2.5 grid grid-cols-3 divide-x divide-[#2A1C12]/12 rounded-2xl border border-[#2A1C12]/10 bg-[#FFFBF3]/85 py-2 text-center">
             <div className="px-1.5">
               <p className="text-[10.5px] text-[#7D6450]">全年支出</p>
               <p className="font-mono-num mt-0.5 text-[14px] font-bold text-[#2A1C12] sm:text-[15px]">
@@ -626,12 +609,19 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </p>
             </div>
           </div>
+        </div>
 
-          {/* 5-Persona Sample Selector Strip (when browsing samples) OR Local Bill Summary */}
+        {/* Middle Clear 2-Choice Entry: Pick a Sample to Preview OR Import Your Own Bill */}
+        <div className="stage-reveal-3 relative z-10 space-y-2.5">
           {analysis.isSample ? (
-            <div className="stage-reveal-3 mt-2.5">
-              <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="切换体验样本">
-                <span className="mr-0.5 text-[10.5px] font-medium text-[#7D6450]">体验样本</span>
+            <div className="rounded-2xl border border-[#2A1C12]/12 bg-[#FFFDF8]/92 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold text-[#2A1C12]">
+                  选一份生活样本先逛一遍
+                </span>
+                <span className="text-[10.5px] text-[#7A614D]">点人设即时切换数据</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="切换体验样本">
                 {coverPersonas.map((p) => {
                   const active = samplePersona === p.id;
                   return (
@@ -641,10 +631,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                       role="radio"
                       aria-checked={active}
                       onClick={() => onSelectPersona(p.id)}
-                      className={`pressable rounded-full border px-2 py-0.5 text-[10.5px] transition-colors ${
+                      className={`pressable rounded-full border px-2.5 py-1 text-[11.5px] transition-colors ${
                         active
                           ? 'border-[#2A1C12] bg-[#2A1C12] font-semibold text-[#FCE8BA]'
-                          : 'border-[#2A1C12]/14 bg-[#FFFBF4]/76 text-[#5B4535] hover:border-[#B72621]/45 hover:text-[#2A1C12]'
+                          : 'border-[#2A1C12]/14 bg-[#FAF4E8]/80 text-[#4E3A2C] hover:border-[#B72621]/45 hover:text-[#2A1C12]'
                       }`}
                     >
                       {p.label}
@@ -654,9 +644,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </div>
             </div>
           ) : (
-            <div className="stage-reveal-3 mt-2.5 flex items-center justify-between rounded-xl border border-[#175B43]/18 bg-[#EDF8F3]/85 px-3 py-1.5 text-[11px] text-[#174C3A]">
+            <div className="flex items-center justify-between rounded-2xl border border-[#175B43]/20 bg-[#EDF8F3]/90 px-3.5 py-2.5 text-[12px] text-[#174C3A]">
               <span className="font-mono-num truncate font-medium">
-                已载入本地真实账单 · 共 {analysis.totalRecords} 笔
+                已载入你的本地账单 · 共 {analysis.totalRecords} 笔
               </span>
               <button
                 type="button"
@@ -667,16 +657,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </button>
             </div>
           )}
-        </div>
 
-        {/* Center Emotional Bridge Prose (Connects Loving Yourself + Optimizing Daily Leaks!) */}
-        <p className="stage-reveal-3 relative z-10 px-0.5 text-[14px] leading-[1.7] text-[#4A3528]">
-          那些认真照顾自己的瞬间，和不知不觉漏掉的小钱，都在这本慢账里替你好好记着——先看懂生活，再轻盈地把钱花在真正爱自己的地方。
-        </p>
-
-        {/* Lower-Center Subordinate Import Card + Single Primary Red Launch CTA */}
-        <div className="stage-reveal-4 relative z-10 space-y-2.5">
-          {/* Calm Editorial Local Bill Import Card (zero red-button conflict with primary CTA) */}
+          {/* Direct Local Bill Import Card */}
           <button
             type="button"
             onClick={onOpenImportDrawer}
@@ -687,8 +669,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               <Upload className="h-[17px] w-[17px]" strokeWidth={2.1} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-semibold text-[#2A1C12]">
-                {analysis.isSample ? '导入我的微信 / 支付宝账单' : '补导或管理微信 / 支付宝账单'}
+              <span className="block truncate text-[13.5px] font-semibold text-[#2A1C12]">
+                {analysis.isSample ? '直接导入我的微信 / 支付宝账单' : '补导或管理微信 / 支付宝账单'}
               </span>
               <span className="mt-0.5 block truncate text-[10.5px] text-[#68503E]">
                 微信 .xlsx / 支付宝 .csv · 纯本地不上传
@@ -699,8 +681,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               <ChevronRight className="h-3 w-3" />
             </span>
           </button>
+        </div>
 
-          {/* Dual-Track Launch Bar: Single Solid Vermilion Primary CTA + Secondary Workbench */}
+        {/* Bottom Primary CTA + Prominent Mobile/Tablet "问微光" Agent Bar */}
+        <div className="stage-reveal-4 relative z-10 space-y-2">
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -713,7 +697,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
             <button
               type="button"
-              onClick={() => onGoToScene(6)}
+              onClick={() => onGoToScene(8)}
               className="pressable inline-flex items-center justify-center gap-1.5 rounded-full border border-[#2A1C12]/20 bg-[#FFFDF8]/92 px-3 py-3 text-[13px] font-semibold text-[#2A1C12] hover:border-[#174C3A] hover:bg-white hover:text-[#174C3A]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-[#174C3A]" />
@@ -721,14 +705,39 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             </button>
           </div>
 
-          {/* Returning-Visitor Resume Bar (only appears if user previously visited Scenes 2–8) */}
+          {/* Mobile/Tablet Prominent "问微光" Agent Entry (<lg only; desktop already shows full side panel) */}
+          {onOpenMobileAgent && (
+            <button
+              type="button"
+              onClick={onOpenMobileAgent}
+              aria-label="打开问微光生活助手"
+              className="pressable flex w-full items-center justify-between gap-2 rounded-2xl border border-[#E6BC72]/55 bg-[#1B1511] px-4 py-3 text-left text-[#FCE8BA] shadow-[0_12px_28px_-10px_rgba(23,19,16,0.55)] hover:bg-[#241C16] lg:hidden"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E6BC72]/18 text-[#E6BC72]">
+                  <MessageSquareText className="h-4 w-4" strokeWidth={2.2} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[13.5px] font-semibold text-[#FFF8EC]">
+                    问微光 · AI 生活账单助手
+                  </span>
+                  <span className="block truncate text-[11px] text-[#D8CBB8]">
+                    一句话查花哪了、找悄悄扣费、算每周自由预算
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#E6BC72]" />
+            </button>
+          )}
+
+          {/* Returning-Visitor Resume Bar */}
           {resumeSceneIndex !== null &&
             resumeSceneIndex >= 1 &&
             resumeSceneIndex < SCENE_RESUME_LABELS.length && (
               <button
                 type="button"
                 onClick={() => onGoToScene(resumeSceneIndex)}
-                className="pressable flex w-full items-center justify-between rounded-xl border border-[#2A1C12]/12 bg-[#FFFBF3]/85 px-3 py-2 text-[12px] text-[#4E3A2C] hover:border-[#B72621]/40 hover:text-[#2A1C12]"
+                className="pressable flex w-full items-center justify-between rounded-xl border border-[#2A1C12]/12 bg-[#FFFBF3]/88 px-3 py-2 text-[12px] text-[#4E3A2C] hover:border-[#B72621]/40 hover:text-[#2A1C12]"
               >
                 <span>
                   上次看到第 {resumeSceneIndex + 1} 幕「{SCENE_RESUME_LABELS[resumeSceneIndex]}」
@@ -744,17 +753,16 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     );
   }
 
-  // ==================== SCENE 1: FOUR SEASONS WINDOW REEL (TRUE 4-PLATE FILM CROSS-DISSOLVE) ====================
+  // ==================== SCENE 1: FOUR SEASONS CONCISE FILMSTRIP (NO TOP TABS + 2.4s DISSOLVE + 4-ROW DIGEST) ====================
   if (sceneIndex === 1) {
     const chapter = analysis.seasons[displaySeason];
-    const activeSeasonIdx = Math.max(0, SEASON_ORDER.indexOf(activeSeason));
 
     return (
       <section
         key="scene-1-seasons"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[70px] pb-[max(56px,7.5dvh)] text-center`}
+        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[68px] pb-[max(72px,9dvh)] text-left`}
       >
-        {/* Persistent 4-Plate Optical Cross-Dissolve (100% interruptible, zero DOM unmount snap!) */}
+        {/* Persistent 4-Plate Optical Cross-Dissolve (zero snap, 720ms pure GPU opacity!) */}
         <div className="stage-parallax-bg pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           <div className="cinema-backdrop-img absolute -inset-2">
             {SEASON_ORDER.map((sid) => {
@@ -779,7 +787,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             className="absolute inset-0 z-[3]"
             style={{
               background:
-                'linear-gradient(to bottom, rgba(16, 12, 10, 0.72) 0%, rgba(16, 12, 10, 0.48) 34%, rgba(14, 11, 9, 0.14) 56%, rgba(14, 11, 9, 0.22) 76%, rgba(14, 11, 9, 0.78) 100%)',
+                'linear-gradient(to bottom, rgba(16, 12, 10, 0.72) 0%, rgba(16, 12, 10, 0.44) 36%, rgba(14, 11, 9, 0.24) 56%, rgba(14, 11, 9, 0.84) 100%)',
             }}
           />
           {isActive && (
@@ -789,145 +797,116 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           )}
         </div>
 
-        {/* Upper-Middle Optical Reading Zone: Restrained Frosted Hairline 4-Season Strip + Hero Typography */}
-        <div className="relative z-10 flex flex-col">
-          {/* Editorial Frosted Hairline 4-Season Switcher (zero neon glow, exact 25% inner grid alignment!) */}
-          <div className="stage-reveal-1 flex justify-center">
-            <div className="w-[268px] rounded-full border border-white/14 bg-[#171310]/46 p-1 backdrop-blur-md">
-              <div
-                className="relative grid grid-cols-4 items-center"
-                role="tablist"
-                aria-label="切换四季画幕"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-0 w-1/4 overflow-hidden rounded-full border border-[#E6BC72]/42 bg-[#FFF8EC]/14 transition-transform duration-[360ms] ease-[cubic-bezier(0.23,1,0.32,1)]"
-                  style={{ transform: `translate3d(${activeSeasonIdx * 100}%, 0, 0)` }}
-                >
-                  {autoPlay ? (
-                    <span
-                      key={`season-bar-${activeSeason}-${currentSubDurationMs}`}
-                      data-paused={hoverPaused}
-                      className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#E6BC72]"
-                      style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
-                    />
-                  ) : (
-                    <span className="absolute bottom-[3px] left-1/2 h-[2px] w-6 -translate-x-1/2 rounded-full bg-[#E6BC72]" />
-                  )}
-                </span>
+        {/* Top Editorial Season Title & Hand-Lettered Reflection */}
+        <div className="montage-season relative z-10 mt-2 px-0.5" data-phase={seasonPhase}>
+          <p className="font-mono-num text-[11.5px] tracking-[0.14em] text-[#FCE8BA]/92">
+            {chapter.meta.monthLabel} · 共 {chapter.recordCount} 笔生活瞬间
+          </p>
 
-                {SEASON_ORDER.map((sid) => {
-                  const active = sid === activeSeason;
-                  const cnt = analysis.seasons[sid].recordCount;
-                  return (
-                    <button
-                      key={sid}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => onSelectSeason(sid)}
-                      className={`pressable relative z-10 inline-flex items-baseline justify-center gap-1 rounded-full py-1.5 transition-colors duration-200 ${
-                        active
-                          ? 'font-semibold text-[#FFF8EC]'
-                          : 'text-[#EDE1CF]/72 hover:text-[#FFF8EC]'
-                      }`}
-                    >
-                      <span className="font-cinema text-[12.5px] leading-none">{SEASON_META[sid].name}</span>
-                      <span className="font-mono-num text-[10px] leading-none opacity-75">{cnt}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <h1 className="font-brush cinema-art-glow mt-1.5 text-[42px] leading-[1.12] tracking-[0.06em] text-[#FFF9EE]">
+            {chapter.meta.shortTitle}
+          </h1>
 
-          {/* Optical Upper-Mid Editorial Poster Copy (single calm dissolve, no double kinetic pop-in) */}
-          <div className="montage-season mt-6 px-1 text-left" data-phase={seasonPhase}>
-            <p className="font-mono-num text-[11px] tracking-[0.14em] text-[#FCE8BA]/92">
-              {chapter.meta.monthLabel} · 共 {chapter.recordCount} 笔生活瞬间
-            </p>
-
-            <h1 className="font-brush cinema-art-glow mt-1.5 text-[42px] leading-[1.12] tracking-[0.06em] text-[#FFF9EE]">
-              {chapter.meta.shortTitle}
-            </h1>
-
-            <p className="font-hand cinema-title-shadow mt-2.5 max-w-[336px] text-[20px] leading-[1.58] text-[#FFF5E2] [text-wrap:pretty]">
-              {chapter.warmestShop
-                ? (() => {
-                    const q = chapter.quietDayCount;
-                    if (displaySeason === 'spring') {
-                      return q > 0
-                        ? `“春日最常推开「${chapter.warmestShop}」的门，也把 ${q} 天留给了风与自己。”`
-                        : `“春日最常推开「${chapter.warmestShop}」的门，把生机藏进了 ${chapter.recordCount} 笔日常。”`;
-                    }
-                    if (displaySeason === 'summer') {
-                      return q > 0
-                        ? `“盛夏最常走近「${chapter.warmestShop}」，还有 ${q} 天零消费替你慢下来。”`
-                        : `“盛夏最常走近「${chapter.warmestShop}」，把热气腾腾的夏天过得很满。”`;
-                    }
-                    if (displaySeason === 'autumn') {
-                      return q > 0
-                        ? `“秋风里常去「${chapter.warmestShop}」小坐，也把 ${q} 天安安静静留给自己。”`
-                        : `“秋风里常去「${chapter.warmestShop}」小坐，收拢了一整季的温和烟火。”`;
-                    }
+          <p className="font-hand cinema-title-shadow mt-2.5 max-w-[336px] text-[20px] leading-[1.58] text-[#FFF5E2] [text-wrap:pretty]">
+            {chapter.warmestShop
+              ? (() => {
+                  const q = chapter.quietDayCount;
+                  if (displaySeason === 'spring') {
                     return q > 0
-                      ? `“冬日最常在「${chapter.warmestShop}」取暖，还有 ${q} 天慢得刚刚好。”`
-                      : `“冬日最常在「${chapter.warmestShop}」取暖，把自己稳稳接住。”`;
-                  })()
-                : `“${chapter.meta.poeticLine}”`}
-            </p>
-          </div>
+                      ? `“春日最常推开「${chapter.warmestShop}」的门，也把 ${q} 天留给了风与自己。”`
+                      : `“春日最常推开「${chapter.warmestShop}」的门，把生机藏进了 ${chapter.recordCount} 笔日常。”`;
+                  }
+                  if (displaySeason === 'summer') {
+                    return q > 0
+                      ? `“盛夏最常走近「${chapter.warmestShop}」，还有 ${q} 天零消费替你慢下来。”`
+                      : `“盛夏最常走近「${chapter.warmestShop}」，把热气腾腾的夏天过得很满。”`;
+                  }
+                  if (displaySeason === 'autumn') {
+                    return q > 0
+                      ? `“秋风里常去「${chapter.warmestShop}」小坐，也把 ${q} 天安安静静留给自己。”`
+                      : `“秋风里常去「${chapter.warmestShop}」小坐，收拢了一整季的温和烟火。”`;
+                  }
+                  return q > 0
+                    ? `“冬日最常在「${chapter.warmestShop}」取暖，还有 ${q} 天慢得刚刚好。”`
+                    : `“冬日最常在「${chapter.warmestShop}」取暖，把自己稳稳接住。”`;
+                })()
+              : `“${chapter.meta.poeticLine}”`}
+          </p>
         </div>
 
-        {/* Minimal Floating Action Footer Leaving Center Watercolor Window Open */}
-        <div
-          className="montage-season relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-white/16 bg-[#171310]/74 px-3.5 py-2.5 backdrop-blur-sm"
-          data-phase={seasonPhase}
-        >
-          <p className="min-w-0 truncate text-[12.5px] text-[#EFE2CF]">
-            {chapter.warmestShop ? (
-              <>
-                本季常去 <strong className="text-[#FCE8BA]">「{chapter.warmestShop}」</strong>
-              </>
-            ) : (
-              <>留住 {chapter.recordCount} 帧日常微光</>
-            )}
-          </p>
-          <button
-            type="button"
-            onClick={onOpenLedgerSheet}
-            className="pressable inline-flex shrink-0 items-center gap-1 rounded-full border border-[#FCE8BA]/55 bg-[#FCE8BA]/16 px-3 py-1 text-[11.5px] font-medium text-[#FCE8BA] hover:bg-[#FCE8BA] hover:text-[#1B1208]"
-          >
-            <BookOpen className="h-3 w-3" />
-            <span>本季明细</span>
-          </button>
+        {/* Lower-Mid Enriched 4-Season Filmstrip Digest (fills visual emptiness, tap any row to focus, tap backdrop to advance!) */}
+        <div className="relative z-10 space-y-2" {...cardHoverHandlers}>
+          <div className="space-y-1.5" aria-label="四季微光胶片条">
+            {SEASON_ORDER.map((sid) => {
+              const sData = analysis.seasons[sid];
+              const isCurrent = sid === activeSeason;
+              return (
+                <button
+                  key={sid}
+                  type="button"
+                  aria-pressed={isCurrent}
+                  onClick={() => onSelectSeason(sid)}
+                  className={`pressable flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left backdrop-blur-md transition-colors duration-200 ${
+                    isCurrent
+                      ? 'border-[#E6BC72]/55 bg-[#171310]/76 text-[#FFF8EC]'
+                      : 'border-white/10 bg-[#171310]/40 text-[#EDE1CF]/78 hover:bg-[#171310]/58 hover:text-[#FFF8EC]'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className={`h-4 w-[2.5px] shrink-0 rounded-full transition-colors ${
+                        isCurrent ? 'bg-[#E6BC72]' : 'bg-white/25'
+                      }`}
+                    />
+                    <span className="font-cinema shrink-0 text-[13.5px] font-semibold">
+                      {SEASON_META[sid].name}
+                    </span>
+                    <span className="truncate text-[12.5px] opacity-90">
+                      {sData.warmestShop
+                        ? `常去「${sData.warmestShop}」`
+                        : sData.meta.poeticLine}
+                    </span>
+                  </span>
+                  <span className="font-mono-num shrink-0 text-[11px] text-[#FCE8BA]/88">
+                    {sData.recordCount} 笔
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] text-[#EFE2CF]/82">
+              点任意季节定格 · 轻点画面进入下一幕
+            </span>
+            <button
+              type="button"
+              onClick={onOpenLedgerSheet}
+              className="pressable inline-flex shrink-0 items-center gap-1 rounded-full border border-[#FCE8BA]/45 bg-[#171310]/74 px-3 py-1 text-[11.5px] font-medium text-[#FCE8BA] backdrop-blur-sm hover:bg-[#FCE8BA] hover:text-[#1B1208]"
+            >
+              <BookOpen className="h-3 w-3" />
+              <span>本季明细</span>
+            </button>
+          </div>
         </div>
       </section>
     );
   }
 
-  // ==================== SCENE 2: 「照顾自己的证据」DUAL-CHAPTER ACT (FAVORITE VERMILION ↔ MIDNIGHT OBSIDIAN) ====================
+  // ==================== SCENE 2: FAVORITE HAUNT SOLO ACT (VERMILION EDITORIAL POSTER — ZERO SUB-TABS!) ====================
   if (sceneIndex === 2) {
-    const isMidnight = activeCareChapter === 'midnight';
     const fav = analysis.favoritePlace;
     const echoLabel = fav ? fav.name : analysis.annualFilm.personaTag;
-    const latest = analysis.lateNight.latestOrder;
-    const timeStr = latest?.time || '23:48';
-    const dateCn = latest
-      ? `${Number(latest.date.slice(5, 7))} 月 ${Number(latest.date.slice(8, 10))} 日 · ${latest.weekday}`
-      : '某个安静的夜晚';
 
     return (
       <section
-        key="scene-2-care"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden px-6 pt-[66px] pb-[max(56px,8dvh)]`}
+        key="scene-2-favorite"
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden px-6 pt-[64px] pb-[max(60px,8dvh)]`}
       >
-        {/* Dual-World Illustrated Watercolor Backdrops + Vermilion / Obsidian Scrims */}
         <div
           aria-hidden="true"
-          className={`world-vermilion-poster pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-500 ${
-            isMidnight ? 'opacity-0' : 'opacity-100'
-          }`}
+          className="world-vermilion-poster pointer-events-none absolute inset-0 overflow-hidden"
         >
           <img
             src="./art/care-cafe-scene.webp"
@@ -936,11 +915,107 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             className="cinema-backdrop-img h-full w-full object-cover opacity-[0.26] mix-blend-soft-light"
           />
         </div>
+
+        {/* Monumental Repeated Background Typography Echo */}
         <div
           aria-hidden="true"
-          className={`world-midnight-spotlight pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-500 ${
-            isMidnight ? 'opacity-100' : 'opacity-0'
-          }`}
+          className="stage-parallax-bg font-brush pointer-events-none absolute inset-0 flex flex-col justify-center gap-3 overflow-hidden opacity-[0.075] select-none"
+        >
+          {[0, 1, 2, 3, 4].map((row) => (
+            <p
+              key={row}
+              className="whitespace-nowrap text-[66px] leading-none tracking-[0.12em] text-[#FFEAD0]"
+              style={{ transform: `translate3d(${row % 2 === 0 ? '-18px' : '22px'}, 0, 0)` }}
+            >
+              {echoLabel} · {echoLabel}
+            </p>
+          ))}
+        </div>
+
+        <div
+          className="relative z-10 flex flex-1 flex-col justify-center gap-6"
+          {...cardHoverHandlers}
+        >
+          <div className="stage-reveal-1">
+            <p className="text-[14.5px] tracking-[0.06em] text-[#FFE0C2]">
+              {fav ? '有一家店，你今年反复推门' : '这一年，你认真记下了'}
+            </p>
+
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="font-marquee tabular-nums text-[88px] leading-[0.88] font-semibold tracking-[-0.03em] text-[#FFF4DC] sm:text-[96px]">
+                <RollingNumber
+                  value={fav ? fav.visitCount : analysis.totalRecords}
+                  active={isActive}
+                  delayMs={140}
+                />
+              </span>
+              <span className="font-brush text-[36px] text-[#FFD9A8]">
+                {fav ? '次' : '笔'}
+              </span>
+            </div>
+
+            <h1 className="font-brush mt-2.5 text-[32px] leading-[1.2] tracking-[0.04em] text-white sm:text-[34px]">
+              {fav ? `「${fav.name}」` : '平凡却滚烫的日常'}
+            </h1>
+          </div>
+
+          <div className="stage-reveal-2 space-y-4">
+            {fav && (
+              <div className="-rotate-[1deg] rounded-2xl bg-[#FFF8EB] p-4 text-[#2A1C12] shadow-[0_22px_44px_-14px_rgba(68,8,10,0.58)]">
+                <div className="flex items-center justify-between border-b border-dashed border-[#2A1C12]/18 pb-2">
+                  <span className="font-cinema text-[13px] font-semibold text-[#B72621]">
+                    年度偏爱 · 精神据点
+                  </span>
+                  <span className="font-mono-num text-[11.5px] text-[#6E5643]">
+                    累计 ¥{fav.totalAmount}
+                  </span>
+                </div>
+                <div className="mt-2.5 grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-[11px] text-[#7D6451]">重逢频率</p>
+                    <p className="font-cinema tabular-nums mt-0.5 text-[17px] font-semibold text-[#2A1C12]">
+                      约每 {fav.avgEveryDays} 天一次
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#7D6451]">最熟悉的那口</p>
+                    <p className="mt-0.5 truncate text-[13.5px] font-semibold text-[#2A1C12]">
+                      {fav.topItem}
+                    </p>
+                  </div>
+                </div>
+                <p className="font-mono-num mt-2 text-[10.5px] text-[#8B725E]">
+                  从 {fav.firstDate.slice(5).replace('-', '.')} 一直陪你到{' '}
+                  {fav.lastDate.slice(5).replace('-', '.')}
+                </p>
+              </div>
+            )}
+
+            <p className="font-hand text-[20px] leading-[1.6] text-[#FFF3DF]">
+              “{fav ? fav.punchLine : '不必每一顿都盛大，能让你安心推门的日常就是好日子。'}”
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // ==================== SCENE 3: MIDNIGHT LIGHT SOLO ACT (OBSIDIAN SPOTLIGHT — ZERO SUB-TABS!) ====================
+  if (sceneIndex === 3) {
+    const latest = analysis.lateNight.latestOrder;
+    const timeStr = latest?.time || '23:48';
+    const dateCn = latest
+      ? `${Number(latest.date.slice(5, 7))} 月 ${Number(latest.date.slice(8, 10))} 日 · ${latest.weekday}`
+      : '某个安静的夜晚';
+
+    return (
+      <section
+        key="scene-3-midnight"
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden px-6 pt-[64px] pb-[max(60px,8dvh)]`}
+      >
+        <div
+          aria-hidden="true"
+          className="world-midnight-spotlight pointer-events-none absolute inset-0 overflow-hidden"
         >
           <img
             src="./art/care-midnight-scene.webp"
@@ -957,244 +1032,327 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           />
         </div>
 
-        {/* Monumental Repeated Background Typography Echo (Full-Bleed Inside Vermilion Chapter Only) */}
+        {isActive && <CinemaParticles theme="dust" />}
+
         <div
-          aria-hidden="true"
-          className={`stage-parallax-bg font-brush pointer-events-none absolute inset-0 flex flex-col justify-center gap-3 overflow-hidden select-none transition-opacity duration-500 ${
-            isMidnight ? 'opacity-0' : 'opacity-[0.075]'
-          }`}
+          className="relative z-10 flex flex-1 flex-col justify-center gap-4"
+          {...cardHoverHandlers}
         >
-          {[0, 1, 2, 3, 4].map((row) => (
-            <p
-              key={row}
-              className="whitespace-nowrap text-[66px] leading-none tracking-[0.12em] text-[#FFEAD0]"
-              style={{ transform: `translate3d(${row % 2 === 0 ? '-18px' : '22px'}, 0, 0)` }}
-            >
-              {echoLabel} · {echoLabel}
+          <div className="stage-reveal-1 text-center">
+            <p className="font-mono-num text-[12px] tracking-[0.14em] text-[#FFBF7E]">
+              {dateCn}
             </p>
-          ))}
-        </div>
 
-        {isActive && isMidnight && <CinemaParticles theme="dust" />}
+            <h1 className="font-marquee tabular-nums mt-0.5 text-[70px] leading-[0.94] font-semibold tracking-[0.02em] text-[#FFF4E0] sm:text-[76px]">
+              {timeStr}
+            </h1>
 
-        {/* Top Editorial Frosted Hairline 2-Tab Switcher */}
-        <div className="stage-reveal-1 relative z-20 flex justify-center">
-          <div
-            className={`w-[228px] rounded-full border p-1 backdrop-blur-md transition-colors duration-500 ${
-              isMidnight
-                ? 'border-white/14 bg-[#171310]/52'
-                : 'border-[#FFF5E4]/22 bg-[#4A0D0B]/42'
-            }`}
-          >
-            <div
-              className="relative grid grid-cols-2 items-center"
-              role="tablist"
-              aria-label="切换照顾自己的两个瞬间"
-            >
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 overflow-hidden rounded-full border transition-transform duration-[360ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
-                  isMidnight
-                    ? 'border-[#E6BC72]/42 bg-[#FFF8EC]/14'
-                    : 'border-[#FFF5E2]/42 bg-[#FFF5E2]/18'
-                }`}
-                style={{ transform: `translate3d(${isMidnight ? 100 : 0}%, 0, 0)` }}
-              >
-                {autoPlay ? (
-                  <span
-                    key={`care-ch-bar-${activeCareChapter}-${currentSubDurationMs}`}
-                    data-paused={hoverPaused}
-                    className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#E6BC72]"
-                    style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
-                  />
-                ) : (
-                  <span className="absolute bottom-[3px] left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-[#E6BC72]" />
-                )}
-              </span>
-
-              {CARE_CHAPTER_TABS.map((tab, idx) => {
-                const active = activeCareChapter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      onSelectCareChapter(tab.id);
-                      if (autoPlay) onSeekSubStep(idx);
-                    }}
-                    className={`pressable relative z-10 rounded-full py-1.5 text-[12px] transition-colors duration-200 ${
-                      active
-                        ? 'font-semibold text-[#FFF8EC]'
-                        : 'text-[#FFF4E4]/74 hover:text-white'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <p className="font-brush mt-1 text-[26px] tracking-[0.08em] text-[#FFD49B] sm:text-[28px]">
+              {latest?.isLateNight ? '你还没睡。' : '全年最晚的一笔。'}
+            </p>
           </div>
-        </div>
 
-        {/* Chapter Content Stage */}
-        {!isMidnight ? (
-          <div
-            key="care-chapter-favorite"
-            className="care-chapter-fade relative z-10 flex flex-1 flex-col justify-center gap-6"
-            {...cardHoverHandlers}
-          >
-            <div>
-              <p className="text-[14.5px] tracking-[0.06em] text-[#FFE0C2]">
-                {fav ? '有一家店，你今年反复推门' : '这一年，你认真记下了'}
-              </p>
+          <div className="stage-reveal-2 my-0.5 scale-[0.95] sm:scale-100">
+            <MidnightAnalogClock
+              timeStr={timeStr}
+              hourlyCounts={analysis.practical.hourlyCounts}
+              active={isActive}
+            />
+          </div>
 
-              <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="font-marquee tabular-nums text-[88px] leading-[0.88] font-semibold tracking-[-0.03em] text-[#FFF4DC] sm:text-[96px]">
-                  <RollingNumber
-                    value={fav ? fav.visitCount : analysis.totalRecords}
-                    active={isActive && !isMidnight}
-                    delayMs={150}
-                  />
-                </span>
-                <span className="font-brush text-[36px] text-[#FFD9A8]">
-                  {fav ? '次' : '笔'}
-                </span>
-              </div>
-
-              <h1 className="font-brush mt-2.5 text-[32px] leading-[1.2] tracking-[0.04em] text-white sm:text-[34px]">
-                {fav ? `「${fav.name}」` : '平凡却滚烫的日常'}
-              </h1>
-            </div>
-
-            <div className="space-y-3.5">
-              {fav && (
-                <div className="-rotate-[1deg] rounded-2xl bg-[#FFF8EB] p-4 text-[#2A1C12] shadow-[0_22px_44px_-14px_rgba(68,8,10,0.58)]">
-                  <div className="flex items-center justify-between border-b border-dashed border-[#2A1C12]/18 pb-2">
-                    <span className="font-cinema text-[13px] font-semibold text-[#B72621]">
-                      年度偏爱 · 精神据点
-                    </span>
-                    <span className="font-mono-num text-[11.5px] text-[#6E5643]">
-                      累计 ¥{fav.totalAmount}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 grid grid-cols-2 gap-3">
-                    <div>
-                      <p className="text-[11px] text-[#7D6451]">重逢频率</p>
-                      <p className="font-cinema tabular-nums mt-0.5 text-[17px] font-semibold text-[#2A1C12]">
-                        约每 {fav.avgEveryDays} 天一次
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#7D6451]">最熟悉的那口</p>
-                      <p className="mt-0.5 truncate text-[13.5px] font-semibold text-[#2A1C12]">
-                        {fav.topItem}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="font-mono-num mt-2 text-[10.5px] text-[#8B725E]">
-                    从 {fav.firstDate.slice(5).replace('-', '.')} 一直陪你到{' '}
-                    {fav.lastDate.slice(5).replace('-', '.')}
+          <div className="stage-reveal-3 space-y-3">
+            {latest && (
+              <div className="rounded-2xl border border-[#FFB86B]/24 bg-[#171310]/88 px-4 py-3 text-left">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="font-cinema truncate text-[16px] text-[#FFF6E6]">
+                    {latest.merchant}
                   </p>
+                  <span className="font-mono-num shrink-0 text-[13.5px] font-semibold text-[#FFB86B]">
+                    ¥{latest.amount.toFixed(2)}
+                  </span>
                 </div>
-              )}
-
-              <p className="font-hand text-[20px] leading-[1.6] text-[#FFF3DF]">
-                “{fav ? fav.punchLine : '不必每一顿都盛大，能让你安心推门的日常就是好日子。'}”
-              </p>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectCareChapter('midnight');
-                    if (autoPlay) onSeekSubStep(1);
-                  }}
-                  className="pressable inline-flex items-center gap-1 rounded-full border border-[#FFF4E0]/32 bg-[#5E110E]/45 px-3 py-1 text-[11.5px] font-medium text-[#FFF4E0] hover:bg-[#5E110E]/75"
-                >
-                  <span>看看最晚那盏灯</span>
-                  <ArrowRight className="h-3 w-3" />
-                </button>
+                <p className="mt-0.5 truncate text-[12px] text-[#C8BEB0]">{latest.item}</p>
               </div>
-            </div>
+            )}
+
+            <p className="font-hand text-center text-[18.5px] leading-[1.6] text-[#F2E6D5]">
+              {analysis.lateNight.count > 0
+                ? `“全年共 ${analysis.lateNight.count} 次深夜亮灯，除了这个${latest?.weekday || '夜晚'}，平时最常晚归的是${analysis.lateNight.peakWeekday}。”`
+                : `“${analysis.lateNight.gentleMessage}”`}
+            </p>
           </div>
-        ) : (
-          <div
-            key="care-chapter-midnight"
-            className="care-chapter-fade relative z-10 flex flex-1 flex-col justify-center gap-3.5"
-            {...cardHoverHandlers}
-          >
-            {/* Top Spotlight Date + Giant Exact Time */}
-            <div className="text-center">
-              <p className="font-mono-num text-[12px] tracking-[0.14em] text-[#FFBF7E]">
-                {dateCn}
-              </p>
-
-              <h1 className="font-marquee tabular-nums mt-0.5 text-[68px] leading-[0.94] font-semibold tracking-[0.02em] text-[#FFF4E0] sm:text-[74px]">
-                {timeStr}
-              </h1>
-
-              <p className="font-brush mt-1 text-[25px] tracking-[0.08em] text-[#FFD49B] sm:text-[27px]">
-                {latest?.isLateNight ? '你还没睡。' : '全年最晚的一笔。'}
-              </p>
-            </div>
-
-            {/* Live-Swinging Midnight Analog Clock + 24h Ring */}
-            <div className="my-0.5 scale-[0.94] sm:scale-100">
-              <MidnightAnalogClock
-                timeStr={timeStr}
-                hourlyCounts={analysis.practical.hourlyCounts}
-                active={isActive && isMidnight}
-              />
-            </div>
-
-            {/* Exact Merchant Memory + Warm Care Message */}
-            <div className="space-y-2.5">
-              {latest && (
-                <div className="rounded-2xl border border-[#FFB86B]/24 bg-[#141320]/88 px-4 py-3 text-left">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-cinema truncate text-[16px] text-[#FFF6E6]">
-                      {latest.merchant}
-                    </p>
-                    <span className="font-mono-num shrink-0 text-[13.5px] font-semibold text-[#FFB86B]">
-                      ¥{latest.amount.toFixed(2)}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-[11.5px] text-[#C8BEB0]">{latest.item}</p>
-                </div>
-              )}
-
-              <p className="font-hand text-center text-[18px] leading-[1.58] text-[#F2E6D5]">
-                {analysis.lateNight.count > 0
-                  ? `“全年共 ${analysis.lateNight.count} 次深夜亮灯，除了这个${latest?.weekday || '夜晚'}，平时最常晚归的是${analysis.lateNight.peakWeekday}。”`
-                  : `“${analysis.lateNight.gentleMessage}”`}
-              </p>
-
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectCareChapter('favorite');
-                    if (autoPlay) onSeekSubStep(0);
-                  }}
-                  className="pressable inline-flex items-center gap-1 rounded-full border border-white/16 bg-white/6 px-3 py-0.5 text-[11px] text-[#DFD3C2] hover:text-white"
-                >
-                  <ArrowLeft className="h-3 w-3" />
-                  <span>回看年度偏爱老店</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        </div>
       </section>
     );
   }
 
-  // ==================== SCENE 3: 「走过的路与回头看」3-CHAPTER STORY ACT (WANDER ↔ FIRSTS ↔ REUNIONS) ====================
-  if (sceneIndex === 3) {
+  // ==================== SCENE 4: CITY WANDER SOLO ACT (ZERO TOP SUB-TABS!) ====================
+  if (sceneIndex === 4) {
     const fp = analysis.cityFootprint;
     const maxRooted = Math.max(1, ...SEASON_ORDER.map((s) => fp.rootedSeasonCounts[s]));
+
+    return (
+      <section
+        key="scene-4-wander"
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#080D24] px-5 pt-[64px] pb-[max(60px,8dvh)]`}
+      >
+        <CinemaBackdrop
+          src="./art/journey-wander-scene.webp"
+          alt="暮色列车车窗外的跨海大桥与温暖远城灯火"
+          particleTheme="starlight"
+          isActive={isActive}
+          tintScrim="linear-gradient(to bottom, rgba(10, 14, 34, 0.72) 0%, rgba(10, 15, 36, 0.56) 46%, rgba(8, 12, 28, 0.88) 100%)"
+        />
+
+        <div className="relative z-10 flex flex-1 flex-col justify-center gap-3.5">
+          <div className="stage-reveal-1">
+            {!fp.stayedRooted && fp.baseCity && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#84B0FF]/40 bg-[#122042]/75 px-2.5 py-0.5 text-[11px] text-[#CFE0FF]">
+                <MapPin className="h-3 w-3 text-[#84B0FF]" />
+                <span className="tabular-nums">
+                  常驻原点 · {fp.baseCity}（{fp.baseDays} 天）
+                </span>
+              </span>
+            )}
+
+            <h1 className="font-cinema cinema-art-glow mt-2 text-[26px] leading-[1.28] tracking-[0.03em] text-[#FCE8BA] sm:text-[28px]">
+              {!fp.stayedRooted && fp.baseCity ? (
+                <>
+                  从「{fp.baseCity}」出发，
+                  <br />
+                  和{' '}
+                  <span className="font-marquee tabular-nums whitespace-nowrap text-[32px] font-semibold">
+                    {allOtherCities.length} 座城
+                  </span>{' '}
+                  打过照面
+                </>
+              ) : (
+                fp.headline
+              )}
+            </h1>
+
+            <p className="mt-1 text-[14px] leading-[1.68] text-[#DCE5F7]">
+              {fp.stayedRooted ? fp.subtitle : '每次短暂切换坐标，或许是奔赴，或许只是去吹阵新风。'}
+            </p>
+          </div>
+
+          {!fp.stayedRooted && (
+            <div className="stage-reveal-2 grid grid-cols-3 gap-2 rounded-2xl border border-[#84B0FF]/20 bg-[#0E1733]/68 px-3 py-2.5 text-center">
+              <div>
+                <p className="text-[10.5px] text-[#9BB2DB]">到达城市</p>
+                <p className="font-marquee tabular-nums mt-0.5 text-[20px] leading-none font-semibold text-[#FCE8BA]">
+                  <RollingNumber value={fp.visitedCities.length} active={isActive} delayMs={150} />
+                  <span className="font-cinema ml-0.5 text-[11.5px]">座</span>
+                </p>
+              </div>
+              <div className="border-x border-white/10">
+                <p className="text-[10.5px] text-[#9BB2DB]">异地停留</p>
+                <p className="font-marquee tabular-nums mt-0.5 text-[20px] leading-none font-semibold text-[#FFF7E8]">
+                  <RollingNumber
+                    value={allOtherCities.reduce((s, d) => s + d.days, 0)}
+                    active={isActive}
+                    delayMs={210}
+                  />
+                  <span className="font-cinema ml-0.5 text-[11.5px]">天</span>
+                </p>
+              </div>
+              <div>
+                <p className="text-[10.5px] text-[#9BB2DB]">跨城行程</p>
+                <p className="font-marquee tabular-nums mt-0.5 text-[20px] leading-none font-semibold text-[#84B0FF]">
+                  <RollingNumber value={Math.max(1, fp.trips.length)} active={isActive} delayMs={270} />
+                  <span className="font-cinema ml-0.5 text-[11.5px]">段</span>
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="stage-reveal-3 space-y-2.5" {...cardHoverHandlers}>
+            {!fp.stayedRooted && fp.baseCity && safeWander ? (
+              <>
+                <svg
+                  viewBox="0 0 380 84"
+                  className="h-auto w-full overflow-visible"
+                  role="img"
+                  aria-label={`从 ${fp.baseCity} 出发游走 ${wanderDestinations.map((d) => d.city).join('、')} 的星轨`}
+                >
+                  <defs>
+                    <linearGradient id="cityArcGradV2" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#84B0FF" />
+                      <stop offset="55%" stopColor="#FCE8BA" />
+                      <stop offset="100%" stopColor="#F48453" />
+                    </linearGradient>
+                  </defs>
+                  <line
+                    x1="24"
+                    y1="54"
+                    x2="356"
+                    y2="54"
+                    stroke="rgba(252,232,186,0.22)"
+                    strokeWidth="1"
+                    strokeDasharray="3 5"
+                  />
+                  {wanderDestinations.map((dest, idx) => {
+                    const endX =
+                      wanderDestinations.length === 1
+                        ? 340
+                        : 155 + (idx / Math.max(1, wanderDestinations.length - 1)) * 195;
+                    const ctrlY = 6 - (idx % 2) * 10;
+                    const active = idx === wanderMontage.index;
+                    return (
+                      <g key={dest.city}>
+                        <path
+                          key={`${dest.city}-${isActive ? 'a' : 'i'}`}
+                          d={`M 28 54 Q ${(28 + endX) / 2} ${ctrlY} ${endX} 54`}
+                          pathLength={100}
+                          fill="none"
+                          stroke={active ? '#FCE8BA' : 'url(#cityArcGradV2)'}
+                          strokeWidth={active ? '2.8' : '1.4'}
+                          strokeOpacity={active ? '0.96' : '0.32'}
+                          strokeDasharray={active ? undefined : '4 4'}
+                          strokeLinecap="round"
+                          className={active ? 'reunion-arc-path' : ''}
+                        />
+                        {active && (
+                          <circle
+                            cx={endX}
+                            cy="54"
+                            r="8.5"
+                            fill="none"
+                            stroke="#FCE8BA"
+                            strokeWidth="1.4"
+                            className="home-beacon-ring"
+                          />
+                        )}
+                        <circle
+                          cx={endX}
+                          cy="54"
+                          r={active ? '5.5' : '3.8'}
+                          fill={active ? '#FCE8BA' : '#F48453'}
+                          opacity={active ? 1 : 0.55}
+                        />
+                        <text
+                          x={endX}
+                          y="76"
+                          textAnchor="middle"
+                          fill={active ? '#FCE8BA' : '#9EB0D2'}
+                          fontSize="12"
+                          className="font-cinema"
+                        >
+                          {dest.city}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  <circle cx="28" cy="54" r="5.5" fill="#0B132B" stroke="#84B0FF" strokeWidth="2.5" />
+                  <text x="28" y="76" textAnchor="middle" fill="#9CC2FF" fontSize="12" className="font-cinema">
+                    {fp.baseCity}
+                  </text>
+                </svg>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {wanderDestinations.map((dest, idx) => {
+                    const active = idx === wanderMontage.index;
+                    return (
+                      <button
+                        key={dest.city}
+                        type="button"
+                        onClick={() => wanderMontage.jumpTo(idx)}
+                        className={`pressable relative overflow-hidden rounded-full border px-2.5 py-1 text-[11px] ${
+                          active
+                            ? 'border-[#FCE8BA]/80 bg-[#FCE8BA]/18 font-semibold text-[#FCE8BA]'
+                            : 'border-white/15 bg-white/5 text-[#DFD1BE]'
+                        }`}
+                      >
+                        <span className="relative z-10">
+                          {dest.city} · {dest.holidayName || `${dest.days}天`}
+                        </span>
+                        {active && wanderDestinations.length > 1 && (
+                          <span
+                            key={`wp-${wanderMontage.cycleKey}`}
+                            data-paused={hoverPaused}
+                            className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#FCE8BA]"
+                            style={{ '--montage-dur': '3000ms' } as React.CSSProperties}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className="montage-flight relative -rotate-[0.6deg] rounded-2xl border border-[#FCE8BA]/38 bg-[#151F40]/96 p-3.5 text-left shadow-[0_20px_42px_-14px_rgba(2,4,14,0.92)]"
+                  data-phase={wanderMontage.phase}
+                  style={{ '--dir': wanderMontage.direction } as React.CSSProperties}
+                >
+                  <div
+                    key={`stamp-${safeWander.city}`}
+                    aria-hidden="true"
+                    className="postmark-stamp pointer-events-none absolute top-2.5 right-3 flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full border-2 border-dashed border-[#F48453]/75 text-center"
+                  >
+                    <span className="font-brush text-[14px] leading-none text-[#F48453]">
+                      {safeWander.city}
+                    </span>
+                    <span className="font-mono-num mt-0.5 text-[8.5px] text-[#FCE8BA]/85">
+                      {safeWander.firstDate.slice(5).replace('-', '.')}
+                    </span>
+                  </div>
+
+                  <div className="pr-14">
+                    <p className="font-mono-num text-[10.5px] tracking-[0.08em] text-[#9CC2FF]">
+                      {fp.baseCity} ↔ {safeWander.city}
+                      {safeWander.holidayName ? ` · ${safeWander.holidayName}` : ''}
+                    </p>
+                    <h2 className="font-brush mt-0.5 text-[22px] tracking-[0.05em] text-[#FCE8BA]">
+                      在「{safeWander.city}」停留过
+                    </h2>
+                  </div>
+
+                  <p className="font-hand mt-2 border-t border-dashed border-[#FCE8BA]/20 pt-2 text-[18px] leading-[1.6] text-[#FFF9EE]">
+                    “{safeWander.perhapsStory}”
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-2xl border border-[#FCE8BA]/24 bg-[#121A36]/86 p-4 text-left">
+                <div className="grid grid-cols-4 gap-2">
+                  {SEASON_ORDER.map((sid) => {
+                    const days = fp.rootedSeasonCounts[sid];
+                    const hPct = Math.max(18, Math.round((days / maxRooted) * 100));
+                    return (
+                      <div
+                        key={sid}
+                        className="flex flex-col items-center rounded-xl bg-white/6 px-2 py-2.5 text-center"
+                      >
+                        <div className="flex h-12 w-full items-end justify-center">
+                          <div
+                            className="rhythm-bar-grow w-4 rounded-t-md"
+                            style={{
+                              height: `${hPct}%`,
+                              backgroundColor: SEASON_META[sid].accentHex,
+                            }}
+                          />
+                        </div>
+                        <p className="font-cinema mt-1.5 text-xs text-[#FFF9EE]">
+                          {SEASON_META[sid].name}季
+                        </p>
+                        <p className="font-mono-num text-[10px] text-[#D8CBB8]">{days} 天</p>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="font-hand mt-3.5 border-t border-white/10 pt-3 text-[18.5px] leading-[1.62] text-[#FFF9EE]">
+                  “{fp.rootedPoem}”
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // ==================== SCENE 5: MILESTONES COMBINED ACT (FIRST TIMES × REUNIONS DUAL CARDS — ZERO SUB-TABS!) ====================
+  if (sceneIndex === 5) {
     const colorFrom = safeReunion ? SEASON_META[safeReunion.seasonFrom].accentHex : '#84B0FF';
     const colorTo = safeReunion ? SEASON_META[safeReunion.seasonTo].accentHex : '#F48453';
 
@@ -1206,707 +1364,223 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
       return 'linear-gradient(135deg, #131B3A 0%, #273C75 55%, #F2C46D 100%)';
     };
 
-    const nextPeekIdx =
-      analysis.firstTimes.length > 1
-        ? (firstMontage.index + 1) % analysis.firstTimes.length
-        : null;
-
     return (
       <section
-        key="scene-3-journey"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#080D24] px-5 pt-[66px] pb-[max(56px,8dvh)]`}
+        key="scene-5-milestones"
+        className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#100D1C] px-5 pt-[62px] pb-[max(60px,8dvh)]`}
       >
-        {/* Dynamic Per-Chapter Atmospheric Backdrop */}
-        {activeJourneyChapter === 'wander' && (
-          <CinemaBackdrop
-            src="./art/journey-wander-scene.webp"
-            alt="暮色列车车窗外的跨海大桥与温暖远城灯火"
-            particleTheme="starlight"
-            isActive={isActive}
-            tintScrim="linear-gradient(to bottom, rgba(10, 14, 34, 0.72) 0%, rgba(10, 15, 36, 0.56) 46%, rgba(8, 12, 28, 0.88) 100%)"
-          />
-        )}
+        <CinemaBackdrop
+          src="./art/first-times-hero.webp"
+          alt="仲夏夜海湾上空盛放的烟花与温暖街景"
+          particleTheme="fireworks"
+          isActive={isActive}
+          tintScrim="linear-gradient(to bottom, rgba(16, 13, 24, 0.74) 0%, rgba(16, 13, 24, 0.54) 45%, rgba(14, 11, 20, 0.90) 100%)"
+        />
 
-        {activeJourneyChapter === 'firsts' && (
-          <CinemaBackdrop
-            src="./art/first-times-hero.webp"
-            alt="仲夏夜海湾上空盛放的烟花"
-            particleTheme="fireworks"
-            isActive={isActive}
-            tintScrim="linear-gradient(to bottom, rgba(12, 14, 34, 0.62) 0%, rgba(12, 14, 34, 0.38) 44%, rgba(10, 11, 26, 0.86) 100%)"
-          />
-        )}
-
-        {activeJourneyChapter === 'reunions' && (
-          <CinemaBackdrop
-            src="./art/reunion-shop-scene.webp"
-            alt="蓝调雨夜里透出暖黄灯光的街角咖啡馆"
-            particleTheme="rain"
-            isActive={isActive}
-            tintScrim="linear-gradient(to bottom, rgba(10, 14, 28, 0.64) 0%, rgba(10, 14, 28, 0.36) 40%, rgba(8, 11, 22, 0.88) 100%)"
-          />
-        )}
-
-        {/* Top Editorial Frosted Hairline 3-Tab Switcher */}
-        <div className="stage-reveal-1 relative z-20 flex justify-center">
-          <div className="w-[268px] rounded-full border border-white/14 bg-[#0D1322]/48 p-1 backdrop-blur-md">
-            <div
-              className="relative grid grid-cols-3 items-center"
-              role="tablist"
-              aria-label="切换足迹故事章节"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 overflow-hidden rounded-full border border-[#E6BC72]/42 bg-[#FFF8EC]/14 transition-transform duration-[360ms] ease-[cubic-bezier(0.23,1,0.32,1)]"
-                style={{ transform: `translate3d(${activeJourneyIdx * 100}%, 0, 0)` }}
-              >
-                {autoPlay ? (
-                  <span
-                    key={`journey-bar-${activeJourneyChapter}-${currentSubDurationMs}`}
-                    data-paused={hoverPaused}
-                    className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#E6BC72]"
-                    style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
-                  />
-                ) : (
-                  <span className="absolute bottom-[3px] left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-[#E6BC72]" />
-                )}
-              </span>
-
-              {JOURNEY_CHAPTER_TABS.map((tab, idx) => {
-                const active = activeJourneyChapter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      onSelectJourneyChapter(tab.id);
-                      if (autoPlay) onSeekSubStep(idx);
-                    }}
-                    className={`pressable relative z-10 rounded-full py-1.5 text-[12px] transition-colors duration-200 ${
-                      active ? 'font-semibold text-[#FFF8EC]' : 'text-[#EDE2D0]/74 hover:text-white'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+        <div className="relative z-10 flex flex-1 flex-col justify-center gap-3" {...cardHoverHandlers}>
+          {/* Compact Dual Header */}
+          <div className="stage-reveal-1 text-center">
+            <h1 className="font-cinema cinema-art-glow text-[21.5px] leading-[1.3] tracking-[0.04em] text-[#FFF9EE] sm:text-[23px]">
+              敢去{' '}
+              <span className="font-marquee tabular-nums text-[28px] font-semibold text-[#FCE8BA]">
+                {analysis.firstTimes.length}
+              </span>{' '}
+              <span className="whitespace-nowrap">次「第一次」，</span>
+              <br />
+              也和老地方重逢
+            </h1>
           </div>
-        </div>
 
-        {/* 3-Chapter Body with Horizontal Direction-Aware Glide */}
-        <div
-          key={`journey-body-${activeJourneyChapter}`}
-          className="journey-chapter-glide relative z-10 flex flex-1 flex-col justify-center gap-3.5"
-          style={{ '--jdir': journeyDir } as React.CSSProperties}
-        >
-          {/* CHAPTER A: CITY WANDER */}
-          {activeJourneyChapter === 'wander' && (
-            <>
-              <div>
-                {!fp.stayedRooted && fp.baseCity && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#84B0FF]/40 bg-[#122042]/75 px-2.5 py-0.5 text-[11px] text-[#CFE0FF]">
-                    <MapPin className="h-3 w-3 text-[#84B0FF]" />
-                    <span className="tabular-nums">
-                      常驻原点 · {fp.baseCity}（{fp.baseDays} 天）
+          {/* Card 1: First Times Polaroid Compact */}
+          <div className="stage-reveal-2">
+            {safeFirst ? (
+              <div
+                className="polaroid-frame montage-polaroid rounded-2xl p-2.5 pb-3 text-left"
+                data-phase={firstMontage.phase}
+                style={{ '--dir': firstMontage.direction } as React.CSSProperties}
+              >
+                <div
+                  className="relative flex flex-col justify-between overflow-hidden rounded-xl p-3 text-[#FFF9EE]"
+                  style={{ background: moodWashByStamp(safeFirst.stampLabel) }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-cinema rounded-full border border-[#FCE8BA]/55 bg-[#171310]/65 px-2.5 py-0.5 text-[10.5px] text-[#FCE8BA]">
+                      勇敢初遇 · {safeFirst.stampLabel}
                     </span>
-                  </span>
-                )}
-
-                <h1 className="font-cinema cinema-art-glow mt-2 text-[26px] leading-[1.28] tracking-[0.03em] text-[#FCE8BA] sm:text-[28px]">
-                  {!fp.stayedRooted && fp.baseCity ? (
-                    <>
-                      从「{fp.baseCity}」出发，
-                      <br />
-                      和{' '}
-                      <span className="font-marquee tabular-nums whitespace-nowrap text-[32px] font-semibold">
-                        {allOtherCities.length} 座城
-                      </span>{' '}
-                      打过照面
-                    </>
-                  ) : (
-                    fp.headline
-                  )}
-                </h1>
-
-                <p className="mt-1 text-[14px] leading-[1.68] text-[#DCE5F7]">
-                  {fp.stayedRooted ? fp.subtitle : '每次短暂切换坐标，或许是奔赴，或许只是去吹阵新风。'}
-                </p>
-              </div>
-
-              {!fp.stayedRooted && (
-                <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#84B0FF]/20 bg-[#0E1733]/68 px-3 py-2.5 text-center">
-                  <div>
-                    <p className="text-[10px] text-[#9BB2DB]">到达城市</p>
-                    <p className="font-marquee tabular-nums mt-0.5 text-[20px] leading-none font-semibold text-[#FCE8BA]">
-                      <RollingNumber value={fp.visitedCities.length} active={isActive} delayMs={150} />
-                      <span className="font-cinema ml-0.5 text-[11.5px]">座</span>
-                    </p>
+                    <span className="font-mono-num text-[12.5px] font-semibold text-[#FCE8BA]">
+                      ¥{safeFirst.record.amount.toFixed(0)} · {safeFirst.record.date.slice(5).replace('-', '.')}
+                    </span>
                   </div>
-                  <div className="border-x border-white/10">
-                    <p className="text-[10px] text-[#9BB2DB]">异地停留</p>
-                    <p className="font-marquee tabular-nums mt-0.5 text-[20px] leading-none font-semibold text-[#FFF7E8]">
-                      <RollingNumber
-                        value={allOtherCities.reduce((s, d) => s + d.days, 0)}
-                        active={isActive}
-                        delayMs={210}
-                      />
-                      <span className="font-cinema ml-0.5 text-[11.5px]">天</span>
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-[#9BB2DB]">跨城行程</p>
-                    <p className="font-marquee tabular-nums mt-0.5 text-[20px] leading-none font-semibold text-[#84B0FF]">
-                      <RollingNumber value={Math.max(1, fp.trips.length)} active={isActive} delayMs={270} />
-                      <span className="font-cinema ml-0.5 text-[11.5px]">段</span>
-                    </p>
-                  </div>
+                  <h2 className="font-brush cinema-art-glow mt-2 text-[20px] leading-[1.28] tracking-[0.03em] text-[#FFF9EE]">
+                    {safeFirst.headline}
+                  </h2>
                 </div>
-              )}
 
-              <div className="space-y-2.5" {...cardHoverHandlers}>
-                {!fp.stayedRooted && fp.baseCity && safeWander ? (
-                  <>
-                    <svg
-                      viewBox="0 0 380 84"
-                      className="h-auto w-full overflow-visible"
-                      role="img"
-                      aria-label={`从 ${fp.baseCity} 出发游走 ${wanderDestinations.map((d) => d.city).join('、')} 的星轨`}
-                    >
-                      <defs>
-                        <linearGradient id="cityArcGradV2" x1="0%" y1="0%" x2="100%" y2="0%">
-                          <stop offset="0%" stopColor="#84B0FF" />
-                          <stop offset="55%" stopColor="#FCE8BA" />
-                          <stop offset="100%" stopColor="#F48453" />
-                        </linearGradient>
-                      </defs>
-                      <line
-                        x1="24"
-                        y1="54"
-                        x2="356"
-                        y2="54"
-                        stroke="rgba(252,232,186,0.22)"
-                        strokeWidth="1"
-                        strokeDasharray="3 5"
+                <div className="mt-2 px-1">
+                  <p className="font-hand text-[16.5px] leading-[1.5] text-[#2A1E15]">
+                    “{safeFirst.record.userNote || safeFirst.gentleNote}”
+                  </p>
+
+                  {editingFirstNote ? (
+                    <div className="mt-1.5 flex gap-1.5">
+                      <input
+                        id="cinema-first-note"
+                        type="text"
+                        value={firstDraft}
+                        onChange={(e) => setFirstDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            onSaveRecordNote(safeFirst.record.id, firstDraft.trim());
+                            setEditingFirstNote(false);
+                            onEditingChange(false);
+                          }
+                          if (e.key === 'Escape') {
+                            setEditingFirstNote(false);
+                            onEditingChange(false);
+                          }
+                        }}
+                        placeholder="写一句那天自己的心情"
+                        maxLength={70}
+                        autoFocus
+                        className="flex-1 rounded-lg border border-[#9B3424]/40 bg-white px-2.5 py-1 text-xs text-[#241C16]"
                       />
-                      {wanderDestinations.map((dest, idx) => {
-                        const endX =
-                          wanderDestinations.length === 1
-                            ? 340
-                            : 155 + (idx / Math.max(1, wanderDestinations.length - 1)) * 195;
-                        const ctrlY = 6 - (idx % 2) * 10;
-                        const active = idx === wanderMontage.index;
-                        return (
-                          <g key={dest.city}>
-                            <path
-                              key={`${dest.city}-${isActive ? 'a' : 'i'}`}
-                              d={`M 28 54 Q ${(28 + endX) / 2} ${ctrlY} ${endX} 54`}
-                              pathLength={100}
-                              fill="none"
-                              stroke={active ? '#FCE8BA' : 'url(#cityArcGradV2)'}
-                              strokeWidth={active ? '2.8' : '1.4'}
-                              strokeOpacity={active ? '0.96' : '0.32'}
-                              strokeDasharray={active ? undefined : '4 4'}
-                              strokeLinecap="round"
-                              className={active ? 'reunion-arc-path' : ''}
-                            />
-                            {active && (
-                              <circle
-                                cx={endX}
-                                cy="54"
-                                r="8.5"
-                                fill="none"
-                                stroke="#FCE8BA"
-                                strokeWidth="1.4"
-                                className="home-beacon-ring"
-                              />
-                            )}
-                            <circle
-                              cx={endX}
-                              cy="54"
-                              r={active ? '5.5' : '3.8'}
-                              fill={active ? '#FCE8BA' : '#F48453'}
-                              opacity={active ? 1 : 0.55}
-                            />
-                            <text
-                              x={endX}
-                              y="76"
-                              textAnchor="middle"
-                              fill={active ? '#FCE8BA' : '#9EB0D2'}
-                              fontSize="12"
-                              className="font-cinema"
-                            >
-                              {dest.city}
-                            </text>
-                          </g>
-                        );
-                      })}
-                      <circle cx="28" cy="54" r="5.5" fill="#0B132B" stroke="#84B0FF" strokeWidth="2.5" />
-                      <text x="28" y="76" textAnchor="middle" fill="#9CC2FF" fontSize="12" className="font-cinema">
-                        {fp.baseCity}
-                      </text>
-                    </svg>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {wanderDestinations.map((dest, idx) => {
-                        const active = idx === wanderMontage.index;
-                        return (
-                          <button
-                            key={dest.city}
-                            type="button"
-                            onClick={() => wanderMontage.jumpTo(idx)}
-                            className={`pressable relative overflow-hidden rounded-full border px-2.5 py-1 text-[11px] ${
-                              active
-                                ? 'border-[#FCE8BA]/80 bg-[#FCE8BA]/18 font-semibold text-[#FCE8BA]'
-                                : 'border-white/15 bg-white/5 text-[#DFD1BE]'
-                            }`}
-                          >
-                            <span className="relative z-10">
-                              {dest.city} · {dest.holidayName || `${dest.days}天`}
-                            </span>
-                            {active && wanderDestinations.length > 1 && (
-                              <span
-                                key={`wp-${wanderMontage.cycleKey}`}
-                                data-paused={hoverPaused}
-                                className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#FCE8BA]"
-                                style={{ '--montage-dur': '3400ms' } as React.CSSProperties}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div
-                      className="montage-flight relative -rotate-[0.6deg] rounded-2xl border border-[#FCE8BA]/38 bg-[#151F40]/96 p-3.5 text-left shadow-[0_20px_42px_-14px_rgba(2,4,14,0.92)]"
-                      data-phase={wanderMontage.phase}
-                      style={{ '--dir': wanderMontage.direction } as React.CSSProperties}
-                    >
-                      <div
-                        key={`stamp-${safeWander.city}`}
-                        aria-hidden="true"
-                        className="postmark-stamp pointer-events-none absolute top-2.5 right-3 flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full border-2 border-dashed border-[#F48453]/75 text-center"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSaveRecordNote(safeFirst.record.id, firstDraft.trim());
+                          setEditingFirstNote(false);
+                          onEditingChange(false);
+                        }}
+                        className="rounded-lg bg-[#9B3424] px-3 py-1 text-xs font-semibold text-white"
                       >
-                        <span className="font-brush text-[14px] leading-none text-[#F48453]">
-                          {safeWander.city}
-                        </span>
-                        <span className="font-mono-num mt-0.5 text-[8.5px] text-[#FCE8BA]/85">
-                          {safeWander.firstDate.slice(5).replace('-', '.')}
-                        </span>
-                      </div>
-
-                      <div className="pr-14">
-                        <p className="font-mono-num text-[10.5px] tracking-[0.08em] text-[#9CC2FF]">
-                          {fp.baseCity} ↔ {safeWander.city}
-                          {safeWander.holidayName ? ` · ${safeWander.holidayName}` : ''}
-                        </p>
-                        <h2 className="font-brush mt-0.5 text-[22px] tracking-[0.05em] text-[#FCE8BA]">
-                          在「{safeWander.city}」停留过
-                        </h2>
-                      </div>
-
-                      <p className="font-hand mt-2 border-t border-dashed border-[#FCE8BA]/20 pt-2 text-[18px] leading-[1.6] text-[#FFF9EE]">
-                        “{safeWander.perhapsStory}”
-                      </p>
+                        保存
+                      </button>
                     </div>
-                  </>
-                ) : (
-                  <div className="rounded-2xl border border-[#FCE8BA]/24 bg-[#121A36]/86 p-4 text-left">
-                    <div className="grid grid-cols-4 gap-2">
-                      {SEASON_ORDER.map((sid) => {
-                        const days = fp.rootedSeasonCounts[sid];
-                        const hPct = Math.max(18, Math.round((days / maxRooted) * 100));
-                        return (
-                          <div
-                            key={sid}
-                            className="flex flex-col items-center rounded-xl bg-white/6 px-2 py-2.5 text-center"
-                          >
-                            <div className="flex h-12 w-full items-end justify-center">
-                              <div
-                                className="rhythm-bar-grow w-4 rounded-t-md"
-                                style={{
-                                  height: `${hPct}%`,
-                                  backgroundColor: SEASON_META[sid].accentHex,
-                                }}
-                              />
-                            </div>
-                            <p className="font-cinema mt-1.5 text-xs text-[#FFF9EE]">
-                              {SEASON_META[sid].name}季
-                            </p>
-                            <p className="font-mono-num text-[10px] text-[#D8CBB8]">{days} 天</p>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <p className="font-hand mt-3.5 border-t border-white/10 pt-3 text-[18.5px] leading-[1.62] text-[#FFF9EE]">
-                      “{fp.rootedPoem}”
-                    </p>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-
-          {/* CHAPTER B: FIRST TIMES POLAROID DECK */}
-          {activeJourneyChapter === 'firsts' && (
-            <>
-              <div className="text-center">
-                <h1 className="font-cinema cinema-art-glow text-[23px] leading-[1.28] tracking-[0.04em] text-[#FFF9EE]">
-                  今年，你为{' '}
-                  <span className="font-marquee tabular-nums text-[40px] font-semibold text-[#FCE8BA]">
-                    <RollingNumber value={analysis.firstTimes.length} active={isActive} delayMs={150} />
-                  </span>{' '}
-                  个
-                  <br />
-                  「第一次」鼓起了勇气
-                </h1>
-              </div>
-
-              <div {...cardHoverHandlers}>
-                {safeFirst ? (
-                  <div className="mx-auto max-w-[356px]">
-                    <div className="relative">
-                      {nextPeekIdx !== null && (
+                  ) : (
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFirstDraft(safeFirst.record.userNote || '');
+                          setEditingFirstNote(true);
+                          onEditingChange(true);
+                        }}
+                        className="pressable inline-flex items-center gap-1 text-[11px] font-medium text-[#8C3623] hover:underline"
+                      >
+                        <Feather className="h-3 w-3" />
+                        <span>{safeFirst.record.userNote ? '修改手记' : '写一句那天的话'}</span>
+                      </button>
+                      {analysis.firstTimes.length > 1 && (
                         <button
                           type="button"
-                          aria-label="翻看下一张初遇拍立得"
-                          onClick={() => firstMontage.jumpTo(nextPeekIdx)}
-                          className="polaroid-frame absolute inset-0 translate-x-2.5 translate-y-1.5 rotate-[3deg] rounded-xl opacity-78 hover:opacity-95"
-                        />
+                          onClick={() =>
+                            firstMontage.jumpTo((firstMontage.index + 1) % analysis.firstTimes.length)
+                          }
+                          className="pressable font-mono-num rounded-full border border-[#2A1C12]/16 px-2.5 py-0.5 text-[10.5px] font-medium text-[#5E4838] hover:border-[#2A1C12]"
+                        >
+                          换一个初遇 ({firstMontage.index + 1}/{analysis.firstTimes.length})
+                        </button>
                       )}
-
-                      <div
-                        className="polaroid-frame montage-polaroid relative z-10 rounded-xl p-3 pb-3.5 text-left"
-                        data-phase={firstMontage.phase}
-                        style={{ '--dir': firstMontage.direction } as React.CSSProperties}
-                      >
-                        <div
-                          className="relative flex h-[156px] flex-col justify-between overflow-hidden rounded-md p-3.5 text-[#FFF9EE]"
-                          style={{ background: moodWashByStamp(safeFirst.stampLabel) }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute -top-10 -right-10 h-40 w-40 rounded-full"
-                            style={{
-                              background:
-                                'radial-gradient(circle, rgba(255, 226, 174, 0.36) 0%, rgba(255, 160, 110, 0.10) 45%, transparent 72%)',
-                            }}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-2.5 rounded-sm border border-white/15"
-                          />
-                          <div className="relative z-10 flex items-center justify-between">
-                            <span className="font-cinema rounded-full border border-[#FCE8BA]/55 bg-[#171310]/65 px-2.5 py-0.5 text-[11px] text-[#FCE8BA]">
-                              {safeFirst.stampLabel}
-                            </span>
-                            <span className="font-mono-num text-[13.5px] font-semibold text-[#FCE8BA]">
-                              ¥{safeFirst.record.amount.toFixed(2)}
-                            </span>
-                          </div>
-
-                          <h2 className="font-brush cinema-art-glow relative z-10 text-[21px] leading-[1.3] tracking-[0.03em] text-[#FFF9EE]">
-                            {safeFirst.headline.includes('「') ? (
-                              <>
-                                <span className="inline-block whitespace-nowrap">
-                                  {safeFirst.headline.slice(0, safeFirst.headline.indexOf('「'))}
-                                </span>{' '}
-                                <span className="inline-block whitespace-nowrap">
-                                  {safeFirst.headline.slice(safeFirst.headline.indexOf('「'))}
-                                </span>
-                              </>
-                            ) : (
-                              safeFirst.headline
-                            )}
-                          </h2>
-
-                          <div className="relative z-10 flex items-center justify-between text-[10.5px]">
-                            <span className="truncate text-[#EFE3D0]/90">
-                              {formatReadableItem(
-                                safeFirst.record.item,
-                                safeFirst.record.merchant,
-                                safeFirst.record.amount
-                              )}
-                            </span>
-                            <span className="font-mono-num shrink-0 tracking-[0.1em] text-[#F9B86B]">
-                              &apos;{safeFirst.record.date.slice(2).replace(/-/g, ' ')}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="mt-2.5 px-1">
-                          <p className="font-hand text-[19px] leading-[1.56] text-[#2A1E15]">
-                            “{safeFirst.record.userNote || safeFirst.gentleNote}”
-                          </p>
-
-                          {editingFirstNote ? (
-                            <div className="mt-2 flex gap-1.5">
-                              <input
-                                id="cinema-first-note"
-                                type="text"
-                                value={firstDraft}
-                                onChange={(e) => setFirstDraft(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    onSaveRecordNote(safeFirst.record.id, firstDraft.trim());
-                                    setEditingFirstNote(false);
-                                    onEditingChange(false);
-                                  }
-                                  if (e.key === 'Escape') {
-                                    setEditingFirstNote(false);
-                                    onEditingChange(false);
-                                  }
-                                }}
-                                placeholder="写一句那天自己的心情"
-                                maxLength={70}
-                                autoFocus
-                                className="flex-1 rounded-lg border border-[#9B3424]/40 bg-white px-2.5 py-1 text-xs text-[#241C16]"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onSaveRecordNote(safeFirst.record.id, firstDraft.trim());
-                                  setEditingFirstNote(false);
-                                  onEditingChange(false);
-                                }}
-                                className="rounded-lg bg-[#9B3424] px-3 py-1 text-xs font-semibold text-white"
-                              >
-                                保存
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="mt-2 flex items-center justify-between">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFirstDraft(safeFirst.record.userNote || '');
-                                  setEditingFirstNote(true);
-                                  onEditingChange(true);
-                                }}
-                                className="pressable inline-flex items-center gap-1 text-[11px] font-medium text-[#8C3623] hover:underline"
-                              >
-                                <Feather className="h-3 w-3" />
-                                <span>{safeFirst.record.userNote ? '修改手记' : '写一句那天的话'}</span>
-                              </button>
-                              <span className="font-mono-num text-[10.5px] text-[#7D6958]">
-                                {firstMontage.index + 1} / {analysis.firstTimes.length}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
                     </div>
-
-                    {analysis.firstTimes.length > 1 && (
-                      <div className="mt-3.5 flex items-center gap-1.5">
-                        {analysis.firstTimes.map((item, idx) => {
-                          const active = idx === firstMontage.index;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              aria-label={`查看第 ${idx + 1} 个初遇`}
-                              onClick={() => firstMontage.jumpTo(idx)}
-                              className="flex-1 py-1.5"
-                            >
-                              <span className="block h-[3px] w-full overflow-hidden rounded-full bg-white/24">
-                                {active ? (
-                                  <span
-                                    key={`fp-m-${firstMontage.cycleKey}`}
-                                    data-paused={hoverPaused || editingFirstNote}
-                                    className="montage-dot-fill block h-full w-full rounded-full bg-[#FCE8BA]"
-                                    style={{ '--montage-dur': '3200ms' } as React.CSSProperties}
-                                  />
-                                ) : (
-                                  <span
-                                    className="block h-full rounded-full bg-[#FCE8BA]/65"
-                                    style={{ width: idx < firstMontage.index ? '100%' : '0%' }}
-                                  />
-                                )}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-white/15 bg-[#120D22]/80 p-5 text-center text-xs text-[#EFE3D0]">
-                    这份账单暂未识别到特定「第一次」，可以在第 2 幕「本季明细」里亲手点亮任何一笔为初遇。
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-
-          {/* CHAPTER C: REUNIONS RAINY WINDOW TIME ARC */}
-          {activeJourneyChapter === 'reunions' && (
-            <>
-              <div className="text-center">
-                <p className="text-[12.5px] tracking-[0.08em] text-[#DCE4F2]">
-                  隔着时令再推开同一扇门
-                </p>
-                <h1 className="font-cinema cinema-art-glow mt-1 text-[23px] leading-[1.24] text-[#FFF9EE]">
-                  {safeReunion ? (
-                    <>
-                      最久的一次重逢，隔了
-                      <br />
-                      <span className="font-marquee tabular-nums text-[56px] leading-none font-semibold text-[#FCE8BA]">
-                        <RollingNumber
-                          value={analysis.reunions[0]?.gapDays ?? safeReunion.gapDays}
-                          active={isActive}
-                          delayMs={150}
-                        />
-                      </span>{' '}
-                      <span className="font-brush text-[28px] text-[#FCE8BA]">天</span>
-                    </>
-                  ) : (
-                    '那些隔着季节回访的老地方'
                   )}
-                </h1>
+                </div>
               </div>
+            ) : (
+              <div className="rounded-2xl border border-white/15 bg-[#171310]/80 p-3.5 text-center text-xs text-[#EFE3D0]">
+                可在第 2 幕「本季明细」里点亮任意一笔作为你的年度初遇。
+              </div>
+            )}
+          </div>
 
-              <div className="space-y-3" {...cardHoverHandlers}>
-                {safeReunion ? (
-                  <>
-                    <div
-                      className="montage-reunion space-y-2.5"
-                      data-phase={reunionMontage.phase}
-                      style={{ '--dir': reunionMontage.direction } as React.CSSProperties}
+          {/* Card 2: Longest Reunion Compact Arc Card */}
+          <div className="stage-reveal-3">
+            {safeReunion ? (
+              <div
+                className="montage-reunion rounded-2xl border border-[#E6BC72]/28 bg-[#171310]/86 p-3.5 text-left backdrop-blur-md"
+                data-phase={reunionMontage.phase}
+                style={{ '--dir': reunionMontage.direction } as React.CSSProperties}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#E6BC72]">
+                    久违重逢 · 隔了 {safeReunion.gapDays} 天再推门
+                  </span>
+                  <span className="font-mono-num text-[10.5px] text-[#C8B9A6]">
+                    {safeReunion.previous.date.slice(5).replace('-', '.')} →{' '}
+                    {safeReunion.latest.date.slice(5).replace('-', '.')}
+                  </span>
+                </div>
+
+                {/* Compact Season-to-Season Luminous Arc */}
+                <svg
+                  viewBox="0 0 360 36"
+                  className="mt-1.5 h-auto w-full overflow-visible"
+                  role="img"
+                  aria-label={`隔了 ${safeReunion.gapDays} 天再次重逢`}
+                >
+                  <defs>
+                    <linearGradient id="reunionArcCompact" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor={colorFrom} />
+                      <stop offset="50%" stopColor="#FCE8BA" />
+                      <stop offset="100%" stopColor={colorTo} />
+                    </linearGradient>
+                  </defs>
+                  <line
+                    x1="14"
+                    y1="28"
+                    x2="346"
+                    y2="28"
+                    stroke="rgba(252,232,186,0.22)"
+                    strokeWidth="1"
+                    strokeDasharray="3 5"
+                  />
+                  <path
+                    key={`${safeReunion.id}-${isActive ? 'a' : 'i'}`}
+                    d="M 14 28 Q 180 -2 346 28"
+                    pathLength={100}
+                    fill="none"
+                    stroke="url(#reunionArcCompact)"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    className="reunion-arc-path"
+                  />
+                  <circle cx="14" cy="28" r="4.5" fill="#171310" stroke={colorFrom} strokeWidth="2.2" />
+                  <circle cx="346" cy="28" r="5" fill={colorTo} />
+                </svg>
+
+                <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                  <h2 className="font-brush truncate text-[21px] leading-tight tracking-[0.04em] text-[#FCE8BA]">
+                    {safeReunion.merchantDisplay}
+                  </h2>
+                  {analysis.reunions.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        reunionMontage.jumpTo((reunionMontage.index + 1) % analysis.reunions.length)
+                      }
+                      className="pressable shrink-0 font-mono-num rounded-full border border-white/16 px-2 py-0.5 text-[10px] text-[#DFD1BE] hover:border-[#E6BC72]/60 hover:text-[#FCE8BA]"
                     >
-                      <div className="relative pt-5">
-                        <div className="pointer-events-none absolute top-0 left-1/2 z-10 -translate-x-1/2">
-                          <span className="font-mono-num inline-flex items-center rounded-full border border-[#FCE8BA]/65 bg-[#10182E]/92 px-3 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[#FCE8BA]">
-                            隔了 {safeReunion.gapDays} 天 · 共推门 {safeReunion.visitCount} 次
-                          </span>
-                        </div>
+                      下一家 ({reunionMontage.index + 1}/{analysis.reunions.length})
+                    </button>
+                  )}
+                </div>
 
-                        <svg
-                          viewBox="0 0 360 72"
-                          className="h-auto w-full overflow-visible"
-                          role="img"
-                          aria-label={`隔了 ${safeReunion.gapDays} 天再次重逢`}
-                        >
-                          <defs>
-                            <linearGradient id="reunionArcV2" x1="0%" y1="0%" x2="100%" y2="0%">
-                              <stop offset="0%" stopColor={colorFrom} />
-                              <stop offset="50%" stopColor="#FCE8BA" />
-                              <stop offset="100%" stopColor={colorTo} />
-                            </linearGradient>
-                          </defs>
-                          <line
-                            x1="20"
-                            y1="60"
-                            x2="340"
-                            y2="60"
-                            stroke="rgba(252,232,186,0.28)"
-                            strokeWidth="1"
-                            strokeDasharray="3 5"
-                          />
-                          <path
-                            key={`${safeReunion.id}-${isActive ? 'a' : 'i'}`}
-                            d="M 20 60 Q 180 -6 340 60"
-                            pathLength={100}
-                            fill="none"
-                            stroke="url(#reunionArcV2)"
-                            strokeWidth="3.2"
-                            strokeLinecap="round"
-                            className="reunion-arc-path"
-                          />
-                          <circle cx="20" cy="60" r="5.5" fill="#0E1730" stroke={colorFrom} strokeWidth="2.5" />
-                          <circle cx="340" cy="60" r="6" fill={colorTo} />
-                        </svg>
-
-                        <div className="mt-1 grid grid-cols-2 gap-3 text-[11.5px]">
-                          <div>
-                            <p className="font-mono-num font-semibold" style={{ color: colorFrom }}>
-                              {safeReunion.previous.date.slice(5).replace('-', '.')} ·{' '}
-                              {SEASON_META[safeReunion.seasonFrom].name}季
-                            </p>
-                            <p className="mt-0.5 truncate text-[#F2E6D4]">
-                              {formatReadableItem(
-                                safeReunion.previous.item,
-                                safeReunion.previous.merchant,
-                                safeReunion.previous.amount
-                              )}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-mono-num font-semibold" style={{ color: colorTo }}>
-                              {safeReunion.latest.date.slice(5).replace('-', '.')} ·{' '}
-                              {SEASON_META[safeReunion.seasonTo].name}季
-                            </p>
-                            <p className="mt-0.5 truncate text-[#F2E6D4]">
-                              {formatReadableItem(
-                                safeReunion.latest.item,
-                                safeReunion.latest.merchant,
-                                safeReunion.latest.amount
-                              )}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="cinema-subtitle-bar rounded-2xl p-3.5 text-left">
-                        <h2 className="font-brush text-[24px] leading-tight tracking-[0.05em] text-[#FCE8BA]">
-                          {safeReunion.merchantDisplay}
-                        </h2>
-                        <p className="font-hand mt-1 text-[18.5px] leading-[1.58] text-[#FFF9EE]">
-                          “{safeReunion.gentleNote}”
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Reunion Selector Pills Anchored OUTSIDE Animated Stage */}
-                    {analysis.reunions.length > 1 && (
-                      <div className="flex flex-wrap justify-center gap-1.5 pt-0.5">
-                        {analysis.reunions.map((item, idx) => {
-                          const active = idx === reunionMontage.index;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => reunionMontage.jumpTo(idx)}
-                              className={`pressable relative overflow-hidden rounded-full border px-3 py-1 text-[11px] transition-colors ${
-                                active
-                                  ? 'border-[#FCE8BA]/75 bg-[#FCE8BA]/20 font-semibold text-[#FCE8BA]'
-                                  : 'border-white/14 bg-[#0D1326]/72 text-[#E4D8C6] hover:bg-white/12'
-                              }`}
-                            >
-                              <span className="tabular-nums">
-                                {item.merchantDisplay} · {item.gapDays}天
-                              </span>
-                              {active && (
-                                <span
-                                  key={`rp-${reunionMontage.cycleKey}`}
-                                  data-paused={hoverPaused}
-                                  className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#FCE8BA]"
-                                  style={{ '--montage-dur': '3400ms' } as React.CSSProperties}
-                                />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="rounded-2xl border border-white/15 bg-[#10182E]/84 p-5 text-center text-xs text-[#EFE3D0]">
-                    导入跨季度账单后，会自动打捞那些隔着时令再次推门的老地方。
-                  </div>
-                )}
+                <p className="font-hand mt-1 text-[16.5px] leading-[1.52] text-[#FFF8EC]">
+                  “{safeReunion.gentleNote}”
+                </p>
               </div>
-            </>
-          )}
+            ) : (
+              <div className="rounded-2xl border border-white/15 bg-[#171310]/84 p-3.5 text-center text-xs text-[#EFE3D0]">
+                导入跨季度账单后，会自动打捞那些隔着时令再次推门的老地方。
+              </div>
+            )}
+          </div>
         </div>
       </section>
     );
   }
 
-  // ==================== SCENE 4: 「高光犒赏 · 为热爱买单的时刻」+ AI 主编审片滤镜 ====================
-  if (sceneIndex === 4) {
+  // ==================== SCENE 6: 「高光犒赏 · 为热爱买单的时刻」 ====================
+  if (sceneIndex === 6) {
     const joys = analysis.joyHighlights || [];
     const quote =
       curationReport?.highlightQuote ||
@@ -1914,8 +1588,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
     return (
       <section
-        key="scene-4-highlights"
-        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[68px] pb-[max(68px,9.5dvh)]`}
+        key="scene-6-highlights"
+        className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[66px] pb-[max(64px,9dvh)]`}
       >
         <CinemaBackdrop
           src="./art/highlight-treat-scene.webp"
@@ -1930,9 +1604,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           <div className="stage-reveal-1">
             <p className="inline-flex items-center gap-1.5 rounded-full border border-[#E6BC72]/35 bg-[#1B1511]/72 px-2.5 py-0.5 text-[11px] text-[#E6BC72]">
               <Compass className="h-3 w-3" />
-              <span>
-                {curationReport?.usedCloudAi ? '脱敏主编已审片 · 滤除杂项' : '为热爱买单的高光时刻'}
-              </span>
+              <span>为热爱买单的高光时刻</span>
             </p>
             <h1 className="font-brush cinema-art-glow mt-2 text-[28px] leading-[1.2] tracking-[0.04em] text-[#FFF9EE] sm:text-[31px]">
               把省下的碎银，
@@ -1973,7 +1645,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                       · {formatReadableItem(item.record.item, item.record.merchant, item.record.amount)}
                     </span>
                   </p>
-                  <p className="font-hand mt-1 text-[12.5px] leading-[1.5] text-[#EFE0CA]/92">
+                  <p className="font-hand mt-1 text-[13px] leading-[1.55] text-[#EFE0CA]/92">
                     {item.storyLine}
                   </p>
                 </button>
@@ -1985,37 +1657,12 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             )}
           </div>
         </div>
-
-        {/* Bottom Interactive Curator Filter Chip */}
-        {onOpenCuratorModal && (
-          <div className="stage-reveal-3 relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-[#E6BC72]/26 bg-[#171310]/82 px-3.5 py-2 backdrop-blur-sm">
-            <div className="flex min-w-0 items-center gap-2">
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#E6BC72]" />
-              <p className="truncate text-[11.5px] text-[#EFE0CA]">
-                {excludedCount > 0 ? (
-                  <>
-                    回忆杀已避开 <strong className="font-mono-num text-[#E6BC72]">{excludedCount}</strong> 项打印/缴费/医疗杂项
-                  </>
-                ) : (
-                  <>已为本幕审片把关</>
-                )}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenCuratorModal}
-              className="pressable shrink-0 rounded-full border border-[#E6BC72]/48 bg-[#E6BC72]/16 px-2.5 py-1 text-[11px] font-medium text-[#F3D598] hover:bg-[#E6BC72] hover:text-[#1A1106]"
-            >
-              查看避雷单
-            </button>
-          </div>
-        )}
       </section>
     );
   }
 
-  // ==================== SCENE 5: SUNLIT RICE-PAPER ZERO-SPEND CALENDAR ("留白日历") ====================
-  if (sceneIndex === 5) {
+  // ==================== SCENE 7: SUNLIT RICE-PAPER ZERO-SPEND CALENDAR ("留白日历") ====================
+  if (sceneIndex === 7) {
     const qMonth = safeQuiet ? safeQuiet.date.slice(5, 7) : '10';
     const qDay = safeQuiet ? safeQuiet.date.slice(8, 10) : '18';
 
@@ -2290,8 +1937,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     );
   }
 
-  // ==================== SCENE 6: 「温柔体检与优化台」FULL PRACTICAL UTILITY WORKBENCH ====================
-  if (sceneIndex === 6) {
+  // ==================== SCENE 8: 「温柔体检与优化台」FULL PRACTICAL UTILITY WORKBENCH ====================
+  if (sceneIndex === 8) {
     const duplicateCharges = analysis.practical.duplicateCharges || [];
     const budgetPlan = analysis.practical.budgetPlan;
     const subAndDupCount = analysis.subscriptions.length + duplicateCharges.length;
@@ -2299,8 +1946,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
     return (
       <section
-        key="scene-6-optimize"
-        className={`${stageAnimClass} world-mint-helper relative flex h-full w-full flex-col overflow-hidden px-4 pt-[64px] pb-12 sm:px-5`}
+        key="scene-8-optimize"
+        className={`${stageAnimClass} world-mint-helper relative flex h-full w-full flex-col overflow-hidden px-4 pt-[64px] pb-14 sm:px-5`}
       >
         {/* Clean Editorial Workbench Header + Direct Bill Explorer & AI Curator Pills */}
         <div className="relative z-10">

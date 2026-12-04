@@ -8,17 +8,19 @@ interface InterludeMeta {
 
 const INTERLUDE_MAP: Record<number, InterludeMeta> = {
   1: { title: '四季流转', whisper: '光阴在窗前换了四次颜色' },
-  2: { title: '照顾自己', whisper: '偏爱的老店与深夜那盏热汤' },
-  3: { title: '走过的路', whisper: '远方的风、第一次与久违重逢' },
-  4: { title: '高光犒赏', whisper: '为真正热爱与发光的时刻买单' },
-  5: { title: '安静留白', whisper: '没花钱的日子，时间彻底归自己' },
-  6: { title: '温柔体检', whisper: '把漏掉的小钱，换成更好的热爱' },
-  7: { title: '终幕封卷', whisper: '点击翻开你的年度典藏海报' },
+  2: { title: '偏爱老店', whisper: '有一扇熟悉的门，把日子稳稳接住' },
+  3: { title: '最晚那盏灯', whisper: '深夜亮起的光，替你记着认真奔忙' },
+  4: { title: '城市足迹', whisper: '远方的风，总值得去吹一阵' },
+  5: { title: '初遇与重逢', whisper: '敢去第一次，也记得回头看看老地方' },
+  6: { title: '高光犒赏', whisper: '为真正热爱与发光的时刻买单' },
+  7: { title: '安静留白', whisper: '没花钱的日子，时间彻底归自己' },
+  8: { title: '温柔体检', whisper: '把漏掉的小钱，换成更好的热爱' },
+  9: { title: '终幕封卷', whisper: '点击翻开你的年度典藏海报' },
 };
 
 const ROOTED_INTERLUDE: InterludeMeta = {
   title: '安稳足迹',
-  whisper: '在一座城的日常里，也有初遇与重逢',
+  whisper: '在一座城的日常里，把日子过出质感',
 };
 
 interface CinemaInterludeProps {
@@ -38,7 +40,7 @@ export const CinemaInterlude: React.FC<CinemaInterludeProps> = ({
 }) => {
   if (phase === 'hidden' || targetSceneIndex === null) return null;
   const info =
-    targetSceneIndex === 3 && stayedRooted
+    targetSceneIndex === 4 && stayedRooted
       ? ROOTED_INTERLUDE
       : INTERLUDE_MAP[targetSceneIndex];
   if (!info) return null;

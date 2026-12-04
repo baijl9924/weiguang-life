@@ -51,23 +51,16 @@ export function resolveStageTxKind(
   mode: StageTxMode = 'auto'
 ): StageTxKind {
   if (mode !== 'auto') return mode;
-  if (Math.abs(toIdx - fromIdx) === 1) {
-    const hi = Math.max(fromIdx, toIdx);
-    if (hi === 1) return 'portal';
-    if (hi === 2) return 'stack';
-    if (hi === 3) return 'pan';
-    if (hi === 4) return 'glow';
-    if (hi === 5) return 'iris';
-    if (hi === 6) return 'sheet';
-    return 'finale';
-  }
-  if (toIdx === 1) return 'portal';
-  if (toIdx === 2) return 'stack';
-  if (toIdx === 3) return 'pan';
-  if (toIdx === 4) return 'glow';
-  if (toIdx === 5) return 'iris';
-  if (toIdx === 6) return 'sheet';
-  if (toIdx === 7) return 'finale';
+  const target = Math.abs(toIdx - fromIdx) === 1 ? Math.max(fromIdx, toIdx) : toIdx;
+  if (target === 1) return 'portal';
+  if (target === 2) return 'stack';
+  if (target === 3) return 'glow';
+  if (target === 4) return 'pan';
+  if (target === 5) return 'sheet';
+  if (target === 6) return 'glow';
+  if (target === 7) return 'iris';
+  if (target === 8) return 'sheet';
+  if (target >= 9) return 'finale';
   return 'portal';
 }
 

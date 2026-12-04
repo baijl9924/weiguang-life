@@ -23,19 +23,16 @@ export interface CinemaSchedule {
 }
 
 /**
- * Refined 7-Act Big-Tech Film Festival Timeline (punchy 45-55s arc, zero drag!):
- * 0 启封 (双主角首屏) | 1 四季 (春→夏→秋→冬) | 2 照顾 (偏爱老店 → 深夜独白)
- * 3 足迹 (游走 → 初遇 → 重逢) | 4 留白 (日历) | 5 省心 (续费/重复扣款 → 体检与周预算) | 6 终幕 (3D典藏海报)
+ * Clean 10-Act Linear Story Timeline (zero nested scene tabs, punchy Stories cadence!):
+ * 0 启封 | 1 四季 (2.4s×4 快切浓缩) | 2 老店 (偏爱) | 3 夜灯 (最晚那盏灯)
+ * 4 足迹 (跨城游走) | 5 初遇 (初遇×重逢合屏) | 6 高光 | 7 留白 | 8 省心 | 9 终幕
  */
 export function computeCinemaSchedule(analysis: LifeAnalysis): CinemaSchedule {
   const seasonReel: SeasonId[] = [...SEASON_ORDER];
-  const seasonDurs = [3800, 3800, 3800, 2600];
+  const seasonDurs = [2400, 2400, 2400, 2400];
 
   const careChapters: CareChapterId[] = ['favorite', 'midnight'];
-  const careDurs = [3800, 4200];
-
   const journeyChapters: JourneyChapterId[] = ['wander', 'firsts', 'reunions'];
-  const journeyDurs = [3600, 3600, 3600];
 
   const quietSampleCount = Math.min(
     3,
@@ -45,30 +42,32 @@ export function computeCinemaSchedule(analysis: LifeAnalysis): CinemaSchedule {
       analysis.seasons.winter.quietDays.length
   );
   const quietDurs =
-    quietSampleCount > 0 ? Array.from({ length: quietSampleCount }, () => 2500) : [3600];
+    quietSampleCount > 0 ? Array.from({ length: quietSampleCount }, () => 2200) : [3200];
 
   const helperTabs: HelperTabId[] =
     analysis.subscriptions.length > 0 || analysis.practical.duplicateCharges.length > 0
       ? ['subs', 'habits']
       : ['habits'];
-  const helperDurs = helperTabs.map((t) => (t === 'subs' ? 3400 : 3200));
+  const helperDurs = helperTabs.map((t) => (t === 'subs' ? 3200 : 3000));
 
   const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
 
   const subLists: number[][] = [
-    [2800], // 0: 启封
-    seasonDurs, // 1: 四季
-    careDurs, // 2: 照顾（偏爱 + 深夜）
-    journeyDurs, // 3: 足迹（游走 + 初遇 + 重逢）
-    [4200], // 4: 高光（为热爱买单的高光时刻 + AI 审片滤镜）
-    quietDurs, // 5: 留白
-    helperDurs, // 6: 省心（续费/重复扣款 + 体检周预算）
-    [3200], // 7: 终幕
+    [2600], // 0: 启封
+    seasonDurs, // 1: 四季（2.4s 轻快叠化）
+    [3600], // 2: 老店（年度偏爱）
+    [4000], // 3: 夜灯（最晚那盏灯）
+    [3800], // 4: 足迹（跨城游走）
+    [4200], // 5: 初遇（勇敢初遇 × 久违重逢）
+    [3800], // 6: 高光（为热爱买单）
+    quietDurs, // 7: 留白（零消费日历）
+    helperDurs, // 8: 省心（续费止损与周预算）
+    [3200], // 9: 终幕（9:16 票根海报）
   ];
 
   const scenes: SceneTimingSpec[] = subLists.map((subDurations) => {
     const totalMs = sum(subDurations);
-    const barWeight = Number(Math.max(0.6, Math.min(2.1, totalMs / 4800)).toFixed(2));
+    const barWeight = Number(Math.max(0.7, Math.min(1.8, totalMs / 4400)).toFixed(2));
     return {
       totalMs,
       barWeight,

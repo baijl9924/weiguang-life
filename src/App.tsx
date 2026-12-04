@@ -1202,25 +1202,22 @@ export default function App() {
 
       const dualNow = nextWechat.length > 0 && nextAlipay.length > 0;
       setActiveSeason('spring');
-      setDrawerOpen(false);
-      goToScene(0);
-      setDevelopingOpen(true);
       void runAiMemoryCuration(merged, privacyMode === 'ai-summary' && allowCloudCurator);
 
+      // Keep IntakeDrawer open so the user can import BOTH WeChat and Alipay bills before launching screening!
       if (dualNow) {
         showToast(
-          `已合并微信 + 支付宝共 ${merged.length} 笔（去重 ${dedupedCount} 笔），正在为你暗房洗印并审片`
+          `已合并微信 + 支付宝共 ${merged.length} 笔（去重 ${dedupedCount} 笔），点击下方即可开始放映`
         );
       } else {
-        const otherHint = nextWechat.length > 0 ? '可继续补导支付宝合并' : '可继续补导微信合并';
-        showToast(`已在本地解析 ${merged.length} 笔真实记录（${otherHint}），正在显影审片`);
+        const otherHint = nextWechat.length > 0 ? '可继续补导支付宝 .csv 合并' : '可继续补导微信 .xlsx 合并';
+        showToast(`已载入 ${merged.length} 笔真实记录（${otherHint}，或直接开始放映）`);
       }
     },
     [
       wechatRecords,
       alipayRecords,
       manualRecords,
-      goToScene,
       privacyMode,
       allowCloudCurator,
       runAiMemoryCuration,
@@ -1707,6 +1704,15 @@ export default function App() {
         aiAvailable={aiAvailable}
         aiModel={aiModel}
         onClose={() => setDrawerOpen(false)}
+        onStartScreening={() => {
+          setDrawerOpen(false);
+          goToScene(0);
+          setDevelopingOpen(true);
+        }}
+        onOpenBillExplorer={() => {
+          setDrawerOpen(false);
+          handleOpenBillExplorerDefault();
+        }}
         onSelectPersona={handleSelectPersona}
         onAddGlimmer={handleAddGlimmer}
         onImportBatch={handleImportBatch}

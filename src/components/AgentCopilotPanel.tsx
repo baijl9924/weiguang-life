@@ -353,7 +353,9 @@ export const AgentCopilotPanel: React.FC<AgentCopilotPanelProps> = React.memo(
                 </span>
               </div>
               <p className="truncate text-[10.5px] text-[#BFB2A0]">
-                账单 0 上传 · 查明细 / 止损续费 / 算预算
+                {privacyMode === 'ai-summary' && aiAvailable
+                  ? '原件 0 上传 · 本地脱敏 AI 总结'
+                  : '原件 0 上传 · 纯本地算账与止损'}
               </p>
             </div>
           </div>

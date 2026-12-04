@@ -509,7 +509,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     }
   };
 
-  // ==================== SCENE 0: CLEAR 2-CHOICE EDITORIAL COVER (PICK EXPERIENCE OR IMPORT BILL + PROMINENT AGENT) ====================
+  // ==================== SCENE 0: BALANCED EDITORIAL COVER (RESTORED COMPACT RHYTHM + REAL BILL EXPLORER + PROMINENT MOBILE AGENT) ====================
   if (sceneIndex === 0) {
     const subAnnualTotal = analysis.subscriptions.reduce((s, x) => s + x.annualEstimate, 0);
     const reclaimableAnnual = Math.max(
@@ -520,7 +520,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-0-cover"
-        className={`${stageAnimClass} world-paper-cover relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[56px] pb-5 sm:px-6`}
+        className={`${stageAnimClass} world-paper-cover relative flex h-full w-full flex-col justify-center gap-3.5 overflow-hidden px-5 pt-[56px] pb-5 sm:px-6`}
       >
         {/* Subtle Editorial Paper Framing Accent */}
         <span
@@ -530,14 +530,14 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           岁
         </span>
 
-        {/* Top Masthead + Panoramic Window + 3-Metric Preview */}
+        {/* Upper Editorial Masthead + Framed Panorama + 3-Metric Truth Strip + Unboxed Sample Pills */}
         <div className="relative z-10">
           <div className="stage-reveal-1 flex items-end justify-between border-b border-[#2A1C12]/12 pb-2">
             <div>
-              <p className="font-marquee tabular-nums text-[52px] leading-[0.86] font-semibold tracking-[-0.02em] text-[#B72621] sm:text-[62px]">
+              <p className="font-marquee tabular-nums text-[54px] leading-[0.86] font-semibold tracking-[-0.02em] text-[#B72621] sm:text-[64px]">
                 {yearStr}
               </p>
-              <h1 className="font-brush mt-1 text-[26px] leading-none tracking-[0.06em] text-[#2A1C12] sm:text-[30px]">
+              <h1 className="font-brush mt-1 text-[27px] leading-none tracking-[0.06em] text-[#2A1C12] sm:text-[31px]">
                 年度生活报告
               </h1>
             </div>
@@ -551,7 +551,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             </div>
           </div>
 
-          <div className="stage-reveal-2 relative mt-2.5 h-[116px] w-full overflow-hidden rounded-2xl shadow-[0_14px_30px_-14px_rgba(68,38,18,0.28)] sm:mt-3 sm:h-[144px]">
+          <div className="stage-reveal-2 relative mt-2.5 h-[122px] w-full overflow-hidden rounded-2xl shadow-[0_14px_30px_-14px_rgba(68,38,18,0.28)] sm:mt-3 sm:h-[148px]">
             <img
               src="./art/prologue-panorama.webp"
               alt="四季木窗全景画卷"
@@ -589,7 +589,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             </p>
           </div>
 
-          <div className="stage-reveal-2 mt-2.5 grid grid-cols-3 divide-x divide-[#2A1C12]/12 rounded-2xl border border-[#2A1C12]/10 bg-[#FFFBF3]/85 py-2 text-center">
+          <div className="stage-reveal-2 mt-2.5 grid grid-cols-3 divide-x divide-[#2A1C12]/12 rounded-2xl border border-[#2A1C12]/10 bg-[#FFFBF3]/85 py-2.5 text-center">
             <div className="px-1.5">
               <p className="text-[10.5px] text-[#7D6450]">全年支出</p>
               <p className="font-mono-num mt-0.5 text-[14px] font-bold text-[#2A1C12] sm:text-[15px]">
@@ -609,19 +609,11 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </p>
             </div>
           </div>
-        </div>
 
-        {/* Middle Clear 2-Choice Entry: Pick a Sample to Preview OR Import Your Own Bill */}
-        <div className="stage-reveal-3 relative z-10 space-y-2.5">
           {analysis.isSample ? (
-            <div className="rounded-2xl border border-[#2A1C12]/12 bg-[#FFFDF8]/92 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-[#2A1C12]">
-                  选一份生活样本先逛一遍
-                </span>
-                <span className="text-[10.5px] text-[#7A614D]">点人设即时切换数据</span>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="切换体验样本">
+            <div className="stage-reveal-3 mt-2.5">
+              <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="切换体验样本">
+                <span className="mr-0.5 text-[11px] font-medium text-[#7D6450]">体验样本</span>
                 {coverPersonas.map((p) => {
                   const active = samplePersona === p.id;
                   return (
@@ -631,10 +623,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                       role="radio"
                       aria-checked={active}
                       onClick={() => onSelectPersona(p.id)}
-                      className={`pressable rounded-full border px-2.5 py-1 text-[11.5px] transition-colors ${
+                      className={`pressable rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
                         active
                           ? 'border-[#2A1C12] bg-[#2A1C12] font-semibold text-[#FCE8BA]'
-                          : 'border-[#2A1C12]/14 bg-[#FAF4E8]/80 text-[#4E3A2C] hover:border-[#B72621]/45 hover:text-[#2A1C12]'
+                          : 'border-[#2A1C12]/14 bg-[#FFFBF4]/80 text-[#5B4535] hover:border-[#B72621]/45 hover:text-[#2A1C12]'
                       }`}
                     >
                       {p.label}
@@ -644,9 +636,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between rounded-2xl border border-[#175B43]/20 bg-[#EDF8F3]/90 px-3.5 py-2.5 text-[12px] text-[#174C3A]">
+            <div className="stage-reveal-3 mt-2.5 flex items-center justify-between rounded-xl border border-[#175B43]/18 bg-[#EDF8F3]/85 px-3 py-1.5 text-[11.5px] text-[#174C3A]">
               <span className="font-mono-num truncate font-medium">
-                已载入你的本地账单 · 共 {analysis.totalRecords} 笔
+                已载入本地真实账单 · 共 {analysis.totalRecords} 笔
               </span>
               <button
                 type="button"
@@ -657,12 +649,19 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               </button>
             </div>
           )}
+        </div>
 
-          {/* Direct Local Bill Import Card */}
+        {/* Heartfelt Emotional Bridge Prose */}
+        <p className="stage-reveal-3 relative z-10 px-0.5 text-[14px] leading-[1.68] text-[#4A3528]">
+          那些认真照顾自己的瞬间，和不知不觉漏掉的小钱，都在这本慢账里替你好好记着——先看懂生活，再轻盈地把钱花在真正爱自己的地方。
+        </p>
+
+        {/* Bottom Action Cluster: Import Card + Primary Screening CTA + True Bill Explorer + Mobile Ask Weiguang */}
+        <div className="stage-reveal-4 relative z-10 space-y-2.5">
           <button
             type="button"
             onClick={onOpenImportDrawer}
-            aria-label="导入我的微信或支付宝账单，纯本地不上传"
+            aria-label="导入我的微信或支付宝账单，原始明细 0 上传"
             className="pressable group relative flex w-full items-center gap-3 rounded-2xl border border-dashed border-[#2A1C12]/24 bg-[#FFFDF8]/92 px-3.5 py-2.5 text-left transition-colors hover:border-[#2A1C12]/52 hover:bg-white"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2A1C12]/8 text-[#4E3A2C] transition-colors group-hover:bg-[#2A1C12] group-hover:text-[#F8F2E4]">
@@ -670,10 +669,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13.5px] font-semibold text-[#2A1C12]">
-                {analysis.isSample ? '直接导入我的微信 / 支付宝账单' : '补导或管理微信 / 支付宝账单'}
+                {analysis.isSample ? '导入我的微信 / 支付宝账单' : '补导或管理微信 / 支付宝账单'}
               </span>
               <span className="mt-0.5 block truncate text-[10.5px] text-[#68503E]">
-                微信 .xlsx / 支付宝 .csv · 纯本地不上传
+                双账单可合并 · 0 上传，脱敏 AI 总结
               </span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#2A1C12]/24 bg-[#FAF4E8] px-2.5 py-1 text-[11.5px] font-semibold text-[#2A1C12] transition-colors group-hover:border-[#2A1C12] group-hover:bg-[#2A1C12] group-hover:text-[#FCE8BA]">
@@ -681,10 +680,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
               <ChevronRight className="h-3 w-3" />
             </span>
           </button>
-        </div>
 
-        {/* Bottom Primary CTA + Prominent Mobile/Tablet "问微光" Agent Bar */}
-        <div className="stage-reveal-4 relative z-10 space-y-2">
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -697,21 +693,21 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
             <button
               type="button"
-              onClick={() => onGoToScene(8)}
+              onClick={() => onOpenBillExplorer()}
               className="pressable inline-flex items-center justify-center gap-1.5 rounded-full border border-[#2A1C12]/20 bg-[#FFFDF8]/92 px-3 py-3 text-[13px] font-semibold text-[#2A1C12] hover:border-[#174C3A] hover:bg-white hover:text-[#174C3A]"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[#174C3A]" />
-              <span>直达查账优化台</span>
+              <Search className="h-3.5 w-3.5 text-[#174C3A]" />
+              <span>全账单查账台</span>
             </button>
           </div>
 
-          {/* Mobile/Tablet Prominent "问微光" Agent Entry (<lg only; desktop already shows full side panel) */}
+          {/* Mobile/Tablet Prominent "问微光" Agent Entry (<lg only) */}
           {onOpenMobileAgent && (
             <button
               type="button"
               onClick={onOpenMobileAgent}
               aria-label="打开问微光生活助手"
-              className="pressable flex w-full items-center justify-between gap-2 rounded-2xl border border-[#E6BC72]/55 bg-[#1B1511] px-4 py-3 text-left text-[#FCE8BA] shadow-[0_12px_28px_-10px_rgba(23,19,16,0.55)] hover:bg-[#241C16] lg:hidden"
+              className="pressable flex w-full items-center justify-between gap-2 rounded-2xl border border-[#E6BC72]/55 bg-[#1B1511] px-4 py-2.5 text-left text-[#FCE8BA] shadow-[0_12px_28px_-10px_rgba(23,19,16,0.52)] hover:bg-[#241C16] lg:hidden"
             >
               <span className="flex min-w-0 items-center gap-2.5">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E6BC72]/18 text-[#E6BC72]">

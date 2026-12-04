@@ -4,7 +4,9 @@ import {
   Feather,
   FileSpreadsheet,
   Lock,
+  Play,
   RotateCcw,
+  Search,
   Trash2,
   Upload,
   X,
@@ -27,6 +29,8 @@ interface IntakeDrawerProps {
   aiAvailable: boolean;
   aiModel?: string;
   onClose: () => void;
+  onStartScreening?: () => void;
+  onOpenBillExplorer?: () => void;
   onSelectPersona: (persona: SamplePersonaId) => void;
   onAddGlimmer: (tag: string, text: string, date: string) => void;
   onImportBatch: (
@@ -49,6 +53,8 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
   aiAvailable,
   aiModel,
   onClose,
+  onStartScreening,
+  onOpenBillExplorer,
   onSelectPersona,
   onAddGlimmer,
   onImportBatch,
@@ -113,9 +119,9 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
         return;
       }
 
-      setImportFeedback(errors.length > 0 ? `已成功导入部分账单；${errors[0]}` : null);
+      setImportFeedback(errors.length > 0 ? `已成功载入部分账单；${errors[0]}` : null);
       onImportBatch(batches);
-      if (errors.length === 0) onClose();
+      // Do NOT auto-close! Keep drawer open so user can also drop the second bill (WeChat + Alipay) and then click Start Screening.
     } catch {
       setImportFeedback('读取文件失败，请确认上传的是未加密的微信 .xlsx 或支付宝 .csv 账单文件。');
     } finally {
@@ -139,10 +145,15 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
       setImportFeedback('未识别到格式，可直接从 Excel 复制微信/支付宝账单表格粘贴，或按“10.22 22:48 巷口老鸭粉丝汤 24”每行一条粘贴。');
       return;
     }
-    setImportFeedback(null);
     setPasteText('');
     onImportBatch([{ source: parsed.detectedSource, records: parsed.records }]);
-    onClose();
+    if (parsed.detectedSource === 'manual') {
+      setImportFeedback(
+        `已将 ${parsed.records.length} 笔随手记并入当前账本；如需替换示例样本，请上传微信 .xlsx 或支付宝 .csv。`
+      );
+    } else {
+      setImportFeedback(null);
+    }
   };
 
   return (
@@ -286,8 +297,10 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
           {tab === 'import' && (
             <div className="space-y-5">
               <div className="rounded-xl border border-[var(--gold-hairline)] bg-white/6 px-4 py-3 text-[12.5px] leading-[1.7] text-[var(--ink-secondary)]">
-                <strong className="font-semibold text-[#FCE6B2]">本地隐私承诺：</strong>
-                你的 .xlsx / .csv 账单仅在当前浏览器内存中解析，昵称、账号与订单号会在读取瞬间丢弃，原始流水绝不上传任何服务器。
+                <strong className="font-semibold text-[#FCE6B2]">原始账单 0 上传，AI 怎么总结？</strong>
+                <p className="mt-1">
+                  ① 微信 / 支付宝文件仅在你的浏览器本地解析算账，原件绝不上传；② 调用云端 AI 润色前，本地会先把店名、金额与日期替换成无名占位符，AI 返回后再由你本机还原（也可切到「隐私与模式」开纯本地离线 0 联网）。
+                </p>
               </div>
 
               {/* 1-Click 5-Persona Sample Switcher for Zero-Friction Testing */}
@@ -320,13 +333,25 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Dual-Source Merge Slots (WeChat + Alipay simultaneously) */}
+              {/* Dual-Source Merge Slots (WeChat + Alipay simultaneously — clickable to upload) */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div
-                  className={`rounded-xl border px-3 py-2.5 text-xs ${
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (!parsing) fileInputRef.current?.click();
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && !parsing) {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  aria-label="微信账单导入槽位"
+                  className={`pressable cursor-pointer rounded-xl border px-3 py-2.5 text-xs transition-colors ${
                     wechatCount > 0
                       ? 'border-[#43C59E]/55 bg-[#124234]/45 text-[#E8FFF6]'
-                      : 'border-white/12 bg-white/4 text-[var(--ink-secondary)]'
+                      : 'border-white/14 bg-white/4 text-[var(--ink-secondary)] hover:border-[#FCE8BA]/45 hover:bg-white/8'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
@@ -337,7 +362,10 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                     {wechatCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => onClearSource('wechat')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearSource('wechat');
+                        }}
                         aria-label="移除已导入的微信账单"
                         className="pressable text-[11px] text-[#C6D8D0] hover:text-white"
                       >
@@ -346,15 +374,27 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                     )}
                   </div>
                   <p className="font-mono-num mt-1 text-[11px] opacity-85">
-                    {wechatCount > 0 ? `已载入 ${wechatCount} 笔` : '待导入 .xlsx / .csv'}
+                    {wechatCount > 0 ? `已载入 ${wechatCount} 笔` : '点击导入 .xlsx / .csv'}
                   </p>
                 </div>
 
                 <div
-                  className={`rounded-xl border px-3 py-2.5 text-xs ${
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (!parsing) fileInputRef.current?.click();
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && !parsing) {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  aria-label="支付宝账单导入槽位"
+                  className={`pressable cursor-pointer rounded-xl border px-3 py-2.5 text-xs transition-colors ${
                     alipayCount > 0
                       ? 'border-[#49B6F2]/55 bg-[#12304D]/55 text-[#E8F6FF]'
-                      : 'border-white/12 bg-white/4 text-[var(--ink-secondary)]'
+                      : 'border-white/14 bg-white/4 text-[var(--ink-secondary)] hover:border-[#FCE8BA]/45 hover:bg-white/8'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
@@ -365,7 +405,10 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                     {alipayCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => onClearSource('alipay')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearSource('alipay');
+                        }}
                         aria-label="移除已导入的支付宝账单"
                         className="pressable text-[11px] text-[#C4DDF0] hover:text-white"
                       >
@@ -374,7 +417,7 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                     )}
                   </div>
                   <p className="font-mono-num mt-1 text-[11px] opacity-85">
-                    {alipayCount > 0 ? `已载入 ${alipayCount} 笔` : '待导入 .csv / .xlsx'}
+                    {alipayCount > 0 ? `已载入 ${alipayCount} 笔` : '点击导入 .csv / .xlsx'}
                   </p>
                 </div>
               </div>
@@ -383,6 +426,47 @@ export const IntakeDrawer: React.FC<IntakeDrawerProps> = ({
                 <p className="rounded-xl border border-[#43C59E]/40 bg-[#123D30]/60 px-3.5 py-2 text-xs text-[#E8FFF6]">
                   已本地合并微信 + 支付宝双账单并自动去重，零消费留白、城市足迹与续费体检已同步对齐。
                 </p>
+              )}
+
+              {/* Ready-to-Launch Bar once at least 1 real bill is loaded (never auto-yanks user away!) */}
+              {(wechatCount > 0 || alipayCount > 0) && (
+                <div className="rounded-2xl border border-[#E6BC72]/45 bg-[#251E18] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#FCE8BA]">
+                      已就绪 · 共 {wechatCount + alipayCount} 笔本地流水
+                    </span>
+                    <span className="text-[11px] text-[#C8B9A6]">
+                      {wechatCount > 0 && alipayCount > 0
+                        ? '双账单已齐'
+                        : wechatCount > 0
+                          ? '可继续导支付宝合并'
+                          : '可继续导微信合并'}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onStartScreening) onStartScreening();
+                        else onClose();
+                      }}
+                      className="gold-cta-btn pressable inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] font-semibold"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>开始我的年度放映</span>
+                    </button>
+                    {onOpenBillExplorer && (
+                      <button
+                        type="button"
+                        onClick={onOpenBillExplorer}
+                        className="pressable inline-flex items-center justify-center gap-1 rounded-xl border border-white/16 bg-white/6 px-3 py-2.5 text-[12px] font-medium text-[#EFE2CF] hover:border-[#E6BC72]/50 hover:text-[#FCE8BA]"
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        <span>查明细</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
 
               <div>

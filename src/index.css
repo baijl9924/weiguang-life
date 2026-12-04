@@ -634,21 +634,19 @@
   animation: cinemaInkReveal 440ms var(--ease-silk) both;
 }
 
-/* True dual-layer silk backdrop crossfade with gentle Ken-Burns breath (zero brightness dip!) */
+/* Pure opacity cross-dissolve (zero scale clash with outer Ken-Burns drift!) */
 @keyframes liquidPlateIn {
   0% {
     opacity: 0;
-    transform: scale(1.075) translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
-    transform: scale(1) translate3d(0, 0, 0);
   }
 }
 
 .liquid-plate-in {
-  animation: liquidPlateIn 960ms var(--ease-silk) both;
-  will-change: opacity, transform;
+  animation: liquidPlateIn 680ms var(--ease-out) both;
+  will-change: opacity;
 }
 
 /* Warm golden seasonal sunlight veil gliding smoothly across Scene 1 window cuts */
@@ -780,30 +778,30 @@
 
 /* ===== 5 Bespoke Object-Native Sub-Scene Transitions (100% GPU compositor, locked 60fps!) ===== */
 
-/* 1. Scene 1 (Seasons): Synchronized Mist-Dissolve & Silk Rise */
+/* 1. Scene 1 (Seasons): Calm Editorial Cross-Dissolve (no jerky horizontal throw) */
 @keyframes montageSeasonIn {
   0% {
     opacity: 0;
-    transform: translate3d(calc(var(--dir, 1) * 18px), 12px, 0) scale(0.985);
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .montage-season {
   transition:
-    opacity 220ms var(--ease-silk),
-    transform 230ms var(--ease-silk);
+    opacity 140ms var(--ease-out),
+    transform 150ms var(--ease-out);
   will-change: opacity, transform;
 }
 .montage-season[data-phase="exiting"] {
   opacity: 0;
-  transform: translate3d(calc(var(--dir, 1) * -18px), -10px, 0) scale(0.985);
+  transform: translate3d(0, -5px, 0);
 }
 .montage-season[data-phase="entering"] {
-  animation: montageSeasonIn 460ms var(--ease-silk) both;
+  animation: montageSeasonIn 320ms var(--ease-out) both;
 }
 
 /* 2. Scene 4 (City Wander): Direction-Aware Boarding-Pass Glide + Crisp Ink Postmark Stamp */

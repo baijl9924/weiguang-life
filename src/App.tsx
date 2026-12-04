@@ -615,6 +615,7 @@ export default function App() {
 
   const handleSelectSeason = useCallback(
     (sid: SeasonId) => {
+      setSeasonCruisePaused(true);
       setActiveSeason(sid);
       if (sceneIndex === 1 && autoPlay) {
         const idx = schedule.seasonReel.indexOf(sid);
@@ -1041,7 +1042,7 @@ export default function App() {
         const idx = reel.indexOf(prev);
         return reel[(idx + 1) % reel.length] ?? reel[0];
       });
-    }, 3800);
+    }, 5200);
     return () => window.clearInterval(timer);
   }, [sceneIndex, autoPlay, seasonCruisePaused, hoverPaused, interactionLocked, schedule.seasonReel]);
 

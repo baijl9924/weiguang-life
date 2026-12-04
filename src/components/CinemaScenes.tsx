@@ -47,7 +47,6 @@ import type {
 import { useDreamyMontage } from '../hooks/useDreamyMontage';
 import { RollingNumber } from './RollingNumber';
 import { CinemaParticles, type ParticleTheme } from './CinemaParticles';
-import { CinemaKineticText } from './CinemaKineticText';
 import { MidnightAnalogClock, SunlitLeafShadows } from './CinemaProps';
 
 const SEASON_ART: Record<SeasonId, { src: string; alt: string }> = {
@@ -125,7 +124,7 @@ const CinemaBackdrop: React.FC<BackdropProps> = React.memo(({
     if (clearTimerRef.current) window.clearTimeout(clearTimerRef.current);
     clearTimerRef.current = window.setTimeout(() => {
       setPrevPlate(null);
-    }, 860);
+    }, 760);
     return () => {
       if (clearTimerRef.current) window.clearTimeout(clearTimerRef.current);
     };
@@ -133,7 +132,8 @@ const CinemaBackdrop: React.FC<BackdropProps> = React.memo(({
 
   return (
     <div className="stage-parallax-bg pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      <div className="absolute -inset-2">
+      {/* Continuous Ken-Burns frame separated from opacity plates -> ZERO scale snap on plate swaps! */}
+      <div className="cinema-backdrop-img absolute -inset-2">
         {prevPlate && (
           <img
             src={prevPlate.src}
@@ -141,7 +141,7 @@ const CinemaBackdrop: React.FC<BackdropProps> = React.memo(({
             width={1376}
             height={768}
             decoding="async"
-            className="cinema-backdrop-img absolute inset-0 h-full w-full object-cover object-center"
+            className="absolute inset-0 h-full w-full object-cover object-center"
           />
         )}
         <img
@@ -151,7 +151,7 @@ const CinemaBackdrop: React.FC<BackdropProps> = React.memo(({
           width={1376}
           height={768}
           decoding="async"
-          className={`cinema-backdrop-img absolute inset-0 h-full w-full object-cover object-center ${
+          className={`absolute inset-0 h-full w-full object-cover object-center ${
             prevPlate ? 'liquid-plate-in' : ''
           }`}
         />
@@ -311,20 +311,14 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     },
   };
 
-  // Scene 1 (Four Seasons) synchronized two-phase typography dissolve + sunlight sweep
+  // Scene 1 (Four Seasons) calm single-layer editorial cross-dissolve (no jarring sweep or double pop-in)
   const [displaySeason, setDisplaySeason] = useState<SeasonId>(activeSeason);
   const [seasonPhase, setSeasonPhase] = useState<'idle' | 'exiting' | 'entering'>('idle');
-  const [seasonDir, setSeasonDir] = useState<1 | -1>(1);
-  const [seasonSweepKey, setSeasonSweepKey] = useState(0);
   const seasonExitRef = useRef<number | null>(null);
   const seasonEnterRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (activeSeason === displaySeason) return;
-    const prevIdx = SEASON_ORDER.indexOf(displaySeason);
-    const nextIdx = SEASON_ORDER.indexOf(activeSeason);
-    setSeasonDir(nextIdx >= prevIdx || (prevIdx === 3 && nextIdx === 0) ? 1 : -1);
-    setSeasonSweepKey((k) => k + 1);
 
     if (seasonExitRef.current) window.clearTimeout(seasonExitRef.current);
     if (seasonEnterRef.current) window.clearTimeout(seasonEnterRef.current);
@@ -335,8 +329,8 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
       setSeasonPhase('entering');
       seasonEnterRef.current = window.setTimeout(() => {
         setSeasonPhase('idle');
-      }, 460);
-    }, 210);
+      }, 330);
+    }, 130);
 
     return () => {
       if (seasonExitRef.current) window.clearTimeout(seasonExitRef.current);
@@ -750,10 +744,9 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     );
   }
 
-  // ==================== SCENE 1: FOUR SEASONS WINDOW REEL (GOLDEN OPTICAL FRAMING + SUNLIGHT DISSOLVE) ====================
+  // ==================== SCENE 1: FOUR SEASONS WINDOW REEL (TRUE 4-PLATE FILM CROSS-DISSOLVE) ====================
   if (sceneIndex === 1) {
     const chapter = analysis.seasons[displaySeason];
-    const art = SEASON_ART[activeSeason];
     const activeSeasonIdx = Math.max(0, SEASON_ORDER.indexOf(activeSeason));
 
     return (
@@ -761,89 +754,102 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         key="scene-1-seasons"
         className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[70px] pb-[max(56px,7.5dvh)] text-center`}
       >
-        <CinemaBackdrop
-          src={art.src}
-          alt={art.alt}
-          particleTheme={particleTheme}
-          isActive={isActive}
-          tintScrim="linear-gradient(to bottom, rgba(12, 9, 20, 0.72) 0%, rgba(12, 9, 20, 0.50) 34%, rgba(10, 7, 18, 0.14) 56%, rgba(10, 7, 18, 0.22) 76%, rgba(10, 7, 18, 0.78) 100%)"
-        />
-
-        {/* Warm Golden Sunlight Sweep Curtain on Season Cuts */}
-        {seasonSweepKey > 0 && (
+        {/* Persistent 4-Plate Optical Cross-Dissolve (100% interruptible, zero DOM unmount snap!) */}
+        <div className="stage-parallax-bg pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div className="cinema-backdrop-img absolute -inset-2">
+            {SEASON_ORDER.map((sid) => {
+              const sArt = SEASON_ART[sid];
+              const isCurrent = sid === activeSeason;
+              return (
+                <img
+                  key={sid}
+                  src={sArt.src}
+                  alt={sArt.alt}
+                  width={1376}
+                  height={768}
+                  decoding="async"
+                  className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-[720ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                    isCurrent ? 'z-[2] opacity-100' : 'z-[1] opacity-0'
+                  }`}
+                />
+              );
+            })}
+          </div>
           <div
-            key={`sweep-${seasonSweepKey}`}
-            aria-hidden="true"
-            className="season-light-sweep absolute inset-y-0 -left-1/3 z-[6] w-2/3"
+            className="absolute inset-0 z-[3]"
+            style={{
+              background:
+                'linear-gradient(to bottom, rgba(16, 12, 10, 0.72) 0%, rgba(16, 12, 10, 0.48) 34%, rgba(14, 11, 9, 0.14) 56%, rgba(14, 11, 9, 0.22) 76%, rgba(14, 11, 9, 0.78) 100%)',
+            }}
           />
-        )}
+          {isActive && (
+            <div className="absolute inset-0 z-[4]">
+              <CinemaParticles theme={particleTheme} />
+            </div>
+          )}
+        </div>
 
-        {/* Upper-Middle Optical Reading Zone: Sliding 4-Season Capsule + Hero Typography */}
+        {/* Upper-Middle Optical Reading Zone: Restrained Frosted Hairline 4-Season Strip + Hero Typography */}
         <div className="relative z-10 flex flex-col">
-          {/* Sliding Spring 4-Season Switcher */}
+          {/* Editorial Frosted Hairline 4-Season Switcher (zero neon glow, exact 25% inner grid alignment!) */}
           <div className="stage-reveal-1 flex justify-center">
-            <div
-              className="relative grid w-[276px] grid-cols-4 items-center rounded-full border border-[#FCE8BA]/32 bg-[#171310]/76 p-1"
-              role="tablist"
-              aria-label="切换四季画幕"
-            >
-              {/* Smooth Sliding Golden Active Pill */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(25%-2px)] overflow-hidden rounded-full bg-[#FCE8BA] shadow-[0_4px_14px_rgba(252,232,186,0.34)] transition-transform duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-                style={{ transform: `translate3d(${activeSeasonIdx * 100}%, 0, 0)` }}
+            <div className="w-[268px] rounded-full border border-white/14 bg-[#171310]/46 p-1 backdrop-blur-md">
+              <div
+                className="relative grid grid-cols-4 items-center"
+                role="tablist"
+                aria-label="切换四季画幕"
               >
-                {autoPlay && (
-                  <span
-                    key={`season-bar-${activeSeason}-${currentSubDurationMs}`}
-                    data-paused={hoverPaused}
-                    className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2.5px] bg-[#9E5D12]"
-                    style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
-                  />
-                )}
-              </span>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/4 overflow-hidden rounded-full border border-[#E6BC72]/42 bg-[#FFF8EC]/14 transition-transform duration-[360ms] ease-[cubic-bezier(0.23,1,0.32,1)]"
+                  style={{ transform: `translate3d(${activeSeasonIdx * 100}%, 0, 0)` }}
+                >
+                  {autoPlay ? (
+                    <span
+                      key={`season-bar-${activeSeason}-${currentSubDurationMs}`}
+                      data-paused={hoverPaused}
+                      className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#E6BC72]"
+                      style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
+                    />
+                  ) : (
+                    <span className="absolute bottom-[3px] left-1/2 h-[2px] w-6 -translate-x-1/2 rounded-full bg-[#E6BC72]" />
+                  )}
+                </span>
 
-              {SEASON_ORDER.map((sid) => {
-                const active = sid === activeSeason;
-                const cnt = analysis.seasons[sid].recordCount;
-                return (
-                  <button
-                    key={sid}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => onSelectSeason(sid)}
-                    className={`pressable relative z-10 inline-flex items-center justify-center gap-1 rounded-full py-1 text-[12px] transition-colors duration-300 ${
-                      active ? 'font-semibold text-[#1B1208]' : 'text-[#F3E8D8] hover:text-white'
-                    }`}
-                  >
-                    <span className="font-cinema">{SEASON_META[sid].name}</span>
-                    <span className="font-mono-num text-[10px] opacity-75">{cnt}</span>
-                  </button>
-                );
-              })}
+                {SEASON_ORDER.map((sid) => {
+                  const active = sid === activeSeason;
+                  const cnt = analysis.seasons[sid].recordCount;
+                  return (
+                    <button
+                      key={sid}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => onSelectSeason(sid)}
+                      className={`pressable relative z-10 inline-flex items-baseline justify-center gap-1 rounded-full py-1.5 transition-colors duration-200 ${
+                        active
+                          ? 'font-semibold text-[#FFF8EC]'
+                          : 'text-[#EDE1CF]/72 hover:text-[#FFF8EC]'
+                      }`}
+                    >
+                      <span className="font-cinema text-[12.5px] leading-none">{SEASON_META[sid].name}</span>
+                      <span className="font-mono-num text-[10px] leading-none opacity-75">{cnt}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Optical Upper-Mid Editorial Poster Copy */}
-          <div
-            className="montage-season mt-6 px-1 text-left"
-            data-phase={seasonPhase}
-            style={{ '--dir': seasonDir } as React.CSSProperties}
-          >
+          {/* Optical Upper-Mid Editorial Poster Copy (single calm dissolve, no double kinetic pop-in) */}
+          <div className="montage-season mt-6 px-1 text-left" data-phase={seasonPhase}>
             <p className="font-mono-num text-[11px] tracking-[0.14em] text-[#FCE8BA]/92">
               {chapter.meta.monthLabel} · 共 {chapter.recordCount} 笔生活瞬间
             </p>
 
-            <CinemaKineticText
-              key={`st-${displaySeason}`}
-              text={chapter.meta.shortTitle}
-              as="h1"
-              mode="char"
-              delayMs={20}
-              stepMs={30}
-              className="font-brush cinema-art-glow mt-1.5 text-[42px] leading-[1.12] tracking-[0.06em] text-[#FFF9EE]"
-            />
+            <h1 className="font-brush cinema-art-glow mt-1.5 text-[42px] leading-[1.12] tracking-[0.06em] text-[#FFF9EE]">
+              {chapter.meta.shortTitle}
+            </h1>
 
             <p className="font-hand cinema-title-shadow mt-2.5 max-w-[336px] text-[20px] leading-[1.58] text-[#FFF5E2] [text-wrap:pretty]">
               {chapter.warmestShop
@@ -877,7 +883,6 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         <div
           className="montage-season relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-white/16 bg-[#171310]/74 px-3.5 py-2.5 backdrop-blur-sm"
           data-phase={seasonPhase}
-          style={{ '--dir': seasonDir } as React.CSSProperties}
         >
           <p className="min-w-0 truncate text-[12.5px] text-[#EFE2CF]">
             {chapter.warmestShop ? (
@@ -972,58 +977,64 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
         {isActive && isMidnight && <CinemaParticles theme="dust" />}
 
-        {/* Top Sleek 2-Tab Sliding Chapter Pill */}
+        {/* Top Editorial Frosted Hairline 2-Tab Switcher */}
         <div className="stage-reveal-1 relative z-20 flex justify-center">
           <div
-            className={`relative grid w-[228px] grid-cols-2 items-center rounded-full border p-1 transition-colors duration-500 ${
+            className={`w-[228px] rounded-full border p-1 backdrop-blur-md transition-colors duration-500 ${
               isMidnight
-                ? 'border-[#FFB86B]/30 bg-[#141320]/82'
-                : 'border-[#FFF5E4]/30 bg-[#5E110E]/54'
+                ? 'border-white/14 bg-[#171310]/52'
+                : 'border-[#FFF5E4]/22 bg-[#4A0D0B]/42'
             }`}
-            role="tablist"
-            aria-label="切换照顾自己的两个瞬间"
           >
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] overflow-hidden rounded-full shadow-sm transition-transform duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isMidnight ? 'bg-[#FFB86B]' : 'bg-[#FFF5E2]'
-              }`}
-              style={{ transform: `translate3d(${isMidnight ? 100 : 0}%, 0, 0)` }}
+            <div
+              className="relative grid grid-cols-2 items-center"
+              role="tablist"
+              aria-label="切换照顾自己的两个瞬间"
             >
-              {autoPlay && (
-                <span
-                  key={`care-ch-bar-${activeCareChapter}-${currentSubDurationMs}`}
-                  data-paused={hoverPaused}
-                  className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2.5px] bg-[#8F1915]"
-                  style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
-                />
-              )}
-            </span>
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 overflow-hidden rounded-full border transition-transform duration-[360ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                  isMidnight
+                    ? 'border-[#E6BC72]/42 bg-[#FFF8EC]/14'
+                    : 'border-[#FFF5E2]/42 bg-[#FFF5E2]/18'
+                }`}
+                style={{ transform: `translate3d(${isMidnight ? 100 : 0}%, 0, 0)` }}
+              >
+                {autoPlay ? (
+                  <span
+                    key={`care-ch-bar-${activeCareChapter}-${currentSubDurationMs}`}
+                    data-paused={hoverPaused}
+                    className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#E6BC72]"
+                    style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
+                  />
+                ) : (
+                  <span className="absolute bottom-[3px] left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-[#E6BC72]" />
+                )}
+              </span>
 
-            {CARE_CHAPTER_TABS.map((tab, idx) => {
-              const active = activeCareChapter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    onSelectCareChapter(tab.id);
-                    if (autoPlay) onSeekSubStep(idx);
-                  }}
-                  className={`pressable relative z-10 rounded-full py-1 text-[11.5px] transition-colors duration-300 ${
-                    active
-                      ? isMidnight
-                        ? 'font-semibold text-[#150E06]'
-                        : 'font-semibold text-[#8F1915]'
-                      : 'text-[#FFF4E4]/84 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+              {CARE_CHAPTER_TABS.map((tab, idx) => {
+                const active = activeCareChapter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      onSelectCareChapter(tab.id);
+                      if (autoPlay) onSeekSubStep(idx);
+                    }}
+                    className={`pressable relative z-10 rounded-full py-1.5 text-[12px] transition-colors duration-200 ${
+                      active
+                        ? 'font-semibold text-[#FFF8EC]'
+                        : 'text-[#FFF4E4]/74 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -1236,48 +1247,52 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           />
         )}
 
-        {/* Top Sleek 3-Tab Glass Chapter Pill */}
+        {/* Top Editorial Frosted Hairline 3-Tab Switcher */}
         <div className="stage-reveal-1 relative z-20 flex justify-center">
-          <div
-            className="relative grid w-[276px] grid-cols-3 items-center rounded-full border border-[#FCE8BA]/30 bg-[#0B1024]/74 p-1 backdrop-blur-sm"
-            role="tablist"
-            aria-label="切换足迹故事章节"
-          >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(33.333%-2.67px)] overflow-hidden rounded-full bg-[#FCE8BA] shadow-[0_4px_14px_rgba(252,232,186,0.3)] transition-transform duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-              style={{ transform: `translate3d(${activeJourneyIdx * 100}%, 0, 0)` }}
+          <div className="w-[268px] rounded-full border border-white/14 bg-[#0D1322]/48 p-1 backdrop-blur-md">
+            <div
+              className="relative grid grid-cols-3 items-center"
+              role="tablist"
+              aria-label="切换足迹故事章节"
             >
-              {autoPlay && (
-                <span
-                  key={`journey-bar-${activeJourneyChapter}-${currentSubDurationMs}`}
-                  data-paused={hoverPaused}
-                  className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2.5px] bg-[#9E5D12]"
-                  style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
-                />
-              )}
-            </span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 overflow-hidden rounded-full border border-[#E6BC72]/42 bg-[#FFF8EC]/14 transition-transform duration-[360ms] ease-[cubic-bezier(0.23,1,0.32,1)]"
+                style={{ transform: `translate3d(${activeJourneyIdx * 100}%, 0, 0)` }}
+              >
+                {autoPlay ? (
+                  <span
+                    key={`journey-bar-${activeJourneyChapter}-${currentSubDurationMs}`}
+                    data-paused={hoverPaused}
+                    className="montage-dot-fill absolute right-0 bottom-0 left-0 h-[2px] bg-[#E6BC72]"
+                    style={{ '--montage-dur': `${currentSubDurationMs}ms` } as React.CSSProperties}
+                  />
+                ) : (
+                  <span className="absolute bottom-[3px] left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-full bg-[#E6BC72]" />
+                )}
+              </span>
 
-            {JOURNEY_CHAPTER_TABS.map((tab, idx) => {
-              const active = activeJourneyChapter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    onSelectJourneyChapter(tab.id);
-                    if (autoPlay) onSeekSubStep(idx);
-                  }}
-                  className={`pressable relative z-10 rounded-full py-1 text-[11.5px] transition-colors duration-300 ${
-                    active ? 'font-semibold text-[#181208]' : 'text-[#EDE2D0]/86 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+              {JOURNEY_CHAPTER_TABS.map((tab, idx) => {
+                const active = activeJourneyChapter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      onSelectJourneyChapter(tab.id);
+                      if (autoPlay) onSeekSubStep(idx);
+                    }}
+                    className={`pressable relative z-10 rounded-full py-1.5 text-[12px] transition-colors duration-200 ${
+                      active ? 'font-semibold text-[#FFF8EC]' : 'text-[#EDE2D0]/74 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

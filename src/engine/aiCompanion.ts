@@ -6,8 +6,16 @@ export interface ServerAiStatus {
   sessionToken?: string;
 }
 
+const HOSTNAME = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+const AUTO_EXTERNAL_BASE =
+  HOSTNAME.endsWith('.qmuse.pub') ||
+  HOSTNAME.endsWith('.alipay.com') ||
+  HOSTNAME.endsWith('.alipayobjects.com')
+    ? 'https://slowreel.cc.cd'
+    : '';
 const RAW_API_BASE = (
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_AI_API_BASE || ''
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_AI_API_BASE ||
+  AUTO_EXTERNAL_BASE
 )
   .trim()
   .replace(/\/+$/, '');

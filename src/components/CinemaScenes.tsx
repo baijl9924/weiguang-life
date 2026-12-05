@@ -493,6 +493,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
       const t = window.setTimeout(() => onRevealFinale(true), 1200);
       return () => window.clearTimeout(t);
     }
+    return undefined;
   }, [sceneIndex, isActive, finaleRevealed, autoPlay, onRevealFinale]);
 
   const safeWander = wanderDestinations[wanderMontage.index];

@@ -15,7 +15,7 @@ interface AiPayloadPreviewModalProps {
 }
 
 const DEFAULT_SANDBOX_SAMPLE =
-  '2026-10-18 23:24 瑞幸咖啡 ¥19.90｜卡号 6222 0210 0112 3456 789｜联系手机 138-1234-5678｜身份证 32050119950818231X｜邮箱 me@example.com｜单号 4200002198202610189988';
+  '2026-10-18 23:24 瑞幸咖啡 ¥19.90｜邮箱 demo@example.com（可在此自行粘贴任意手机号、银行卡号或长订单号实测拦截效果）';
 
 /**
  * Verifiable Financial Privacy Transparency Modal ("查看发给 AI 的内容"):

@@ -2092,6 +2092,10 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
       (sum, s) => sum + (resolvedSubs[s.id] ? s.annualEstimate : 0),
       0
     );
+    const workbenchSavedAnnual = analysis.subscriptions.reduce(
+      (sum, s) => sum + (markedSubs[s.id] || resolvedSubs[s.id] ? s.annualEstimate : 0),
+      0
+    );
     const resolvedDupCount = duplicateCharges.filter((d) => resolvedDuplicates[d.id]).length;
     const subsTabLabel =
       analysis.subscriptions.length > 0 && duplicateCharges.length > 0
@@ -2114,7 +2118,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
     return (
       <section
         key="scene-8-optimize"
-        className={`${stageAnimClass} world-mint-helper relative flex h-full w-full flex-col overflow-hidden px-4 pt-[64px] pb-[68px] sm:px-5`}
+        className={`${stageAnimClass} world-mint-helper relative flex h-full w-full flex-col overflow-hidden px-4 pt-[64px] pb-[74px] sm:px-5`}
       >
         {/* Clean Editorial Workbench Header + Direct Bill Explorer & AI Curator Pills */}
         <div className="relative z-10">
@@ -2979,6 +2983,31 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 </div>
               </div>
             )}
+
+            {/* Workbench Explicit Completion Footer Card */}
+            <div
+              data-testid="workbench-bottom-complete-card"
+              className="mt-3 flex items-center justify-between gap-2.5 rounded-2xl border border-[#174C3A]/18 bg-gradient-to-r from-[#EBF7F1] to-[#FFFDF8] px-3.5 py-3 shadow-xs"
+            >
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold text-[#143D2E]">
+                  {workbenchSavedAnnual > 0
+                    ? `已为明年轻装止损 ¥${workbenchSavedAnnual.toLocaleString()}`
+                    : '都核对妥当了？去领年度电影票'}
+                </p>
+                <p className="mt-0.5 text-[10.5px] text-[#456B5D]">
+                  省心台已锁定防误划 · 点按钮进入终幕封缄
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onGoToScene(9)}
+                className="pressable inline-flex shrink-0 items-center gap-1 rounded-full bg-[#174C3A] px-3 py-1.5 text-[11.5px] font-semibold text-[#F6FFF9] shadow-sm hover:bg-[#1F634C]"
+              >
+                <span>封缄海报</span>
+                <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.2} />
+              </button>
+            </div>
           </div>
           </div>
           {activeCareTab === 'subs' && analysis.subscriptions.length > 0 && (
@@ -3007,7 +3036,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
       key="scene-6-finale"
       className={`${stageAnimClass} ${
         finaleRevealed && posterIsDark ? 'world-midnight-finale' : 'world-pearl-holo'
-      } relative flex h-full w-full flex-col overflow-hidden px-5 pt-[62px] pb-5 transition-colors duration-500`}
+      } relative flex h-full w-full flex-col overflow-hidden px-5 pt-[62px] pb-[66px] transition-colors duration-500`}
     >
       {!finaleRevealed ? (
         /* INTERACTIVE BLIND-BOX: Tap to Flip Open Your 2026 Annual Film Title & Poster */

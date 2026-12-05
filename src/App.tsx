@@ -487,7 +487,7 @@ export default function App() {
       }
       setSceneIndex(clamped);
       if (clamped > 0) setResumeSceneIndex(null);
-      if (clamped === totalScenes - 1) setAutoPlay(false);
+      if (clamped >= totalScenes - 2) setAutoPlay(false);
     },
     [
       schedule.seasonReel,
@@ -619,7 +619,13 @@ export default function App() {
       }
 
       if (sceneElapsedRef.current >= spec.totalMs) {
-        triggerSceneTransition(sceneIndex + 1, true);
+        if (sceneIndex + 1 === 8) {
+          setAutoPlay(false);
+          triggerSceneTransition(8, true);
+          showToast('已为你驻留省心台，整理完点下方进入终幕');
+        } else {
+          triggerSceneTransition(sceneIndex + 1, true);
+        }
       } else {
         rafId = requestAnimationFrame(tick);
       }
@@ -639,6 +645,7 @@ export default function App() {
     totalScenes,
     schedule,
     triggerSceneTransition,
+    showToast,
   ]);
 
   const handleSeekSubStep = useCallback(
@@ -729,15 +736,18 @@ export default function App() {
         return;
       }
 
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') {
+      const isWorkbench = sceneIndex === 8 || sceneIndex === 9;
+      if (!isWorkbench && (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown')) {
         e.preventDefault();
         goNext();
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      } else if (!isWorkbench && (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp')) {
         e.preventDefault();
         goPrev();
       } else if (e.key === ' ') {
-        e.preventDefault();
-        if (sceneIndex < totalScenes - 1) setAutoPlay((v) => !v);
+        if (sceneIndex < totalScenes - 2) {
+          e.preventDefault();
+          setAutoPlay((v) => !v);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -745,9 +755,14 @@ export default function App() {
   }, [interactionLocked, goNext, goPrev, sceneIndex, totalScenes]);
 
   // Smooth delta-accumulating wheel & live tactile rubber-band touch navigation
+  // Scenes 8 (省心工作台) & 9 (终幕海报台) are high-utility workbenches: lock wheel/swipe so scrolling NEVER kicks the user out!
   const handleWheel = useCallback(
     (e: React.WheelEvent) => {
       if (interactionLocked || Math.abs(e.deltaY) < 1) return;
+      if (sceneIndexRef.current === 8 || sceneIndexRef.current === 9) {
+        wheelAccumRef.current = 0;
+        return;
+      }
       const scrollable = (e.target as HTMLElement | null)?.closest?.(
         '[data-scrollable-scene="true"]'
       ) as HTMLElement | null;
@@ -790,6 +805,11 @@ export default function App() {
   const handleTouchStart = useCallback(
     (e: React.TouchEvent) => {
       if (interactionLocked || e.touches.length !== 1) return;
+      if (sceneIndexRef.current === 8 || sceneIndexRef.current === 9) {
+        touchStartYRef.current = null;
+        touchStartXRef.current = null;
+        return;
+      }
       touchStartYRef.current = e.touches[0].clientY;
       touchStartXRef.current = e.touches[0].clientX;
       touchAxisRef.current = null;
@@ -1001,26 +1021,29 @@ export default function App() {
   }, [showToast]);
 
   const handleToggleAutoPlay = useCallback(() => {
+    if (sceneIndex >= totalScenes - 2) {
+      setAutoPlay(false);
+      showToast(
+        sceneIndex === 8
+          ? '省心工作台已锁定防误切，整理完请点下方按钮进入终幕'
+          : '已在终幕典藏海报，可保存海报或点下方重播'
+      );
+      return;
+    }
     setAutoPlay((prev) => {
       const next = !prev;
-      if (next) {
-        if (sceneIndex === 1) {
-          const idx = schedule.seasonReel.indexOf(activeSeason);
-          if (idx >= 0) handleSeekSubStep(idx);
-        } else if (sceneIndex === 8) {
-          const idx = schedule.helperTabs.indexOf(activeCareTab);
-          if (idx >= 0) handleSeekSubStep(idx);
-        }
+      if (next && sceneIndex === 1) {
+        const idx = schedule.seasonReel.indexOf(activeSeason);
+        if (idx >= 0) handleSeekSubStep(idx);
       }
       showToast(next ? '已开启自动连续放映' : '已暂停自动切镜');
       return next;
     });
   }, [
     sceneIndex,
+    totalScenes,
     schedule.seasonReel,
-    schedule.helperTabs,
     activeSeason,
-    activeCareTab,
     handleSeekSubStep,
     showToast,
   ]);
@@ -1664,6 +1687,16 @@ export default function App() {
     customFilmTitle && customFilmTitle.trim().length >= 2
       ? customFilmTitle.trim()
       : activeDirectorBrief.filmTitle || analysis.annualFilm.filmTitle;
+  const workbenchSavedAmount = useMemo(
+    () =>
+      analysis.subscriptions.reduce(
+        (sum, sub) =>
+          markedSubs[sub.id] || resolvedSubs[sub.id] ? sum + sub.annualEstimate : sum,
+        0
+      ),
+    [analysis.subscriptions, markedSubs, resolvedSubs]
+  );
+
   const currentSceneSpec = schedule.scenes[sceneIndex];
   const rawSubDurationMs =
     currentSceneSpec?.subDurations[autoSubIndex] ?? currentSceneSpec?.subDurations[0] ?? 2600;
@@ -1790,6 +1823,7 @@ export default function App() {
                 ? STAGE_TX_META[resolveStageTxKind(sceneIndex, sceneIndex + 1, txMode)].shortHint
                 : undefined
             }
+            workbenchSavedAmount={workbenchSavedAmount}
             onSelectScene={goToScene}
             onPrev={goPrev}
             onNext={goNext}

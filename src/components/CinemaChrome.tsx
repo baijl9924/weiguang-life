@@ -135,6 +135,7 @@ export interface CinemaChromeProps {
   privacyMode: PrivacyMode;
   txMode: StageTxMode;
   nextTxHint?: string;
+  workbenchSavedAmount?: number;
   onSelectScene: (idx: number) => void;
   onPrev: () => void;
   onNext: () => void;
@@ -166,6 +167,7 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
   sourceLabel,
   privacyMode,
   nextTxHint,
+  workbenchSavedAmount = 0,
   onSelectScene,
   onPrev,
   onNext,
@@ -402,83 +404,141 @@ export const CinemaChrome: React.FC<CinemaChromeProps> = React.memo(({
           data-testid="cinema-bottom-dock"
           className="pointer-events-none absolute right-0 bottom-2.5 left-0 z-30 flex items-center justify-between gap-2 px-3.5 lg:justify-center"
         >
-          <div
-            className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border px-1.5 py-1 backdrop-blur-md transition-colors duration-300 ${
-              isLight
-                ? 'border-[#2A1C12]/14 bg-[#FFFBF4]/88 text-[#3E2C1E]'
-                : isVermilion
-                  ? 'border-[#FFF5E4]/24 bg-[#4A0D0B]/62 text-[#FFF4E2]'
-                  : 'border-white/16 bg-[#171310]/76 text-[#F5EAD8]'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={onPrev}
-              aria-label="上一幕"
-              title="上一幕（可点画面左侧或下拉）"
-              className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-80 hover:opacity-100"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.1} />
-            </button>
-
-            {autoPlay && !isLast ? (
-              <div className="inline-flex items-center gap-1 px-0.5">
-                <button
-                  type="button"
-                  onClick={onToggleAutoPlay}
-                  aria-label="暂停自动放映"
-                  className={`pressable inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    isLight
-                      ? 'bg-[#B72621] text-[#FFF9F0] hover:bg-[#9B1E1A]'
-                      : 'bg-[#E6BC72] text-[#1A1106] hover:bg-[#F3D598]'
-                  }`}
-                >
-                  <Pause className="h-2.5 w-2.5 fill-current" strokeWidth={2.2} />
-                  <span>自动放映中 · 暂停</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onTogglePlaybackRate}
-                  aria-label={`切换放映倍速，当前 ${playbackRate} 倍速`}
-                  className="font-mono-num pressable rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold opacity-90 hover:opacity-100"
-                >
-                  {playbackRate}×
-                </button>
-                <button
-                  type="button"
-                  onClick={onNext}
-                  aria-label={`下一幕：${nextLabel}`}
-                  title="跳过到下一幕"
-                  className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-80 hover:opacity-100"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.1} />
-                </button>
-              </div>
-            ) : !isLast && nextScene ? (
+          {sceneIndex === 8 ? (
+            <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[#174C3A]/20 bg-[#FFFDF8]/94 p-1 shadow-[0_10px_28px_-8px_rgba(20,56,43,0.28)] backdrop-blur-md">
               <button
                 type="button"
-                onClick={onNext}
-                aria-label={`下一幕：${nextLabel}`}
-                title="下一幕（轻点画面或上滑均可）"
-                className="pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] tracking-[0.04em]"
+                onClick={onPrev}
+                aria-label="返回上一幕：留白"
+                title="返回上一幕：留白"
+                className="pressable inline-flex h-7 items-center gap-0.5 rounded-full px-2 text-[11.5px] font-medium text-[#2F5547] hover:bg-[#174C3A]/8 hover:text-[#143026]"
               >
-                <span>
-                  {sceneIndex === 1 ? `点屏继续 · ${nextLabel}` : nextLabel}
-                  {sceneIndex !== 1 && nextTxHint ? ` · ${nextTxHint}` : ''}
-                </span>
-                <ChevronRight className="h-3 w-3 opacity-80" strokeWidth={2.1} />
+                <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.1} />
+                <span>留白</span>
               </button>
-            ) : (
+              <button
+                type="button"
+                data-testid="workbench-finish-cta"
+                onClick={onNext}
+                aria-label="完成省心整理，进入终幕海报"
+                className="pressable inline-flex h-7 items-center gap-1 rounded-full bg-[#174C3A] px-3 text-[11.5px] font-semibold text-[#F6FFF9] shadow-[0_6px_14px_-4px_rgba(23,76,58,0.45)] hover:bg-[#1E624B]"
+              >
+                {workbenchSavedAmount > 0 ? (
+                  <>
+                    <span className="font-mono-num hidden sm:inline">
+                      已止损 ¥{workbenchSavedAmount.toLocaleString()} · 封缄海报
+                    </span>
+                    <span className="font-mono-num sm:hidden">
+                      已省 ¥{workbenchSavedAmount.toLocaleString()} · 封缄
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="hidden sm:inline">整理完毕 · 封缄海报</span>
+                    <span className="sm:hidden">封缄海报</span>
+                  </>
+                )}
+                <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.3} />
+              </button>
+            </div>
+          ) : isLast ? (
+            <div
+              className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border p-1 backdrop-blur-md transition-colors duration-300 ${
+                isLight
+                  ? 'border-[#2A1C12]/14 bg-[#FFFBF4]/92 text-[#3E2C1E]'
+                  : 'border-white/18 bg-[#171310]/82 text-[#F5EAD8]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label="返回省心优化台"
+                title="返回省心优化台"
+                className="pressable inline-flex h-7 items-center gap-0.5 rounded-full px-2.5 text-[11.5px] font-medium opacity-85 hover:opacity-100"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.1} />
+                <span>省心台</span>
+              </button>
+              <span aria-hidden="true" className="h-3.5 w-px bg-current opacity-15" />
               <button
                 type="button"
                 onClick={() => onSelectScene(0)}
                 aria-label="回到启封封面"
-                className="pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] tracking-[0.04em] opacity-90 hover:opacity-100"
+                className="pressable inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium opacity-90 hover:opacity-100"
               >
                 <span>回封面重看</span>
               </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div
+              className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border px-1.5 py-1 backdrop-blur-md transition-colors duration-300 ${
+                isLight
+                  ? 'border-[#2A1C12]/14 bg-[#FFFBF4]/88 text-[#3E2C1E]'
+                  : isVermilion
+                    ? 'border-[#FFF5E4]/24 bg-[#4A0D0B]/62 text-[#FFF4E2]'
+                    : 'border-white/16 bg-[#171310]/76 text-[#F5EAD8]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label="上一幕"
+                title="上一幕（可点画面左侧或下拉）"
+                className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-80 hover:opacity-100"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.1} />
+              </button>
+
+              {autoPlay ? (
+                <div className="inline-flex items-center gap-1 px-0.5">
+                  <button
+                    type="button"
+                    onClick={onToggleAutoPlay}
+                    aria-label="暂停自动放映"
+                    className={`pressable inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      isLight
+                        ? 'bg-[#B72621] text-[#FFF9F0] hover:bg-[#9B1E1A]'
+                        : 'bg-[#E6BC72] text-[#1A1106] hover:bg-[#F3D598]'
+                    }`}
+                  >
+                    <Pause className="h-2.5 w-2.5 fill-current" strokeWidth={2.2} />
+                    <span>自动放映中 · 暂停</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onTogglePlaybackRate}
+                    aria-label={`切换放映倍速，当前 ${playbackRate} 倍速`}
+                    className="font-mono-num pressable rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold opacity-90 hover:opacity-100"
+                  >
+                    {playbackRate}×
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onNext}
+                    aria-label={`下一幕：${nextLabel}`}
+                    title="跳过到下一幕"
+                    className="pressable inline-flex h-6 w-6 items-center justify-center rounded-full opacity-80 hover:opacity-100"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.1} />
+                  </button>
+                </div>
+              ) : nextScene ? (
+                <button
+                  type="button"
+                  onClick={onNext}
+                  aria-label={`下一幕：${nextLabel}`}
+                  title="下一幕（轻点画面或上滑均可）"
+                  className="pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] tracking-[0.04em]"
+                >
+                  <span>
+                    {sceneIndex === 1 ? `点屏继续 · ${nextLabel}` : nextLabel}
+                    {sceneIndex !== 1 && nextTxHint ? ` · ${nextTxHint}` : ''}
+                  </span>
+                  <ChevronRight className="h-3 w-3 opacity-80" strokeWidth={2.1} />
+                </button>
+              ) : null}
+            </div>
+          )}
 
           {/* Prominent Mobile/Tablet Thumb-Zone "问微光" Agent Pill (<lg) */}
           <button

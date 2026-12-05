@@ -141,6 +141,40 @@ test('serve-dist: /api/abao/manifest serves Alipay Abao Open-Agent skill protoco
   }
 });
 
+test('serve-dist: CORS allows trusted qmuse.pub/alipay.com origins while blocking arbitrary origins', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    // Trusted QMuse preflight & status
+    const optOk = await fetch(`${baseUrl}/api/ai/task`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://demo.app.qmuse.pub' },
+    });
+    assert.equal(optOk.status, 204);
+    assert.equal(optOk.headers.get('access-control-allow-origin'), 'https://demo.app.qmuse.pub');
+
+    const stOk = await fetch(`${baseUrl}/api/ai/status`, {
+      headers: { Origin: 'https://render.qmuse.pub', 'Sec-Fetch-Site': 'cross-site' },
+    });
+    assert.equal(stOk.status, 200);
+    assert.equal(stOk.headers.get('access-control-allow-origin'), 'https://render.qmuse.pub');
+
+    // Untrusted origin must be rejected on both preflight and status
+    const optBad = await fetch(`${baseUrl}/api/ai/task`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil-attacker.example' },
+    });
+    assert.equal(optBad.status, 403);
+    assert.equal(optBad.headers.get('access-control-allow-origin'), null);
+
+    const stBad = await fetch(`${baseUrl}/api/ai/status`, {
+      headers: { Origin: 'https://evil-attacker.example', 'Sec-Fetch-Site': 'cross-site' },
+    });
+    assert.equal(stBad.status, 403);
+  } finally {
+    server.close();
+  }
+});
+
 test('repo hygiene & zero-CVE dependencies', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
   assert.equal('xlsx' in (pkg.dependencies || {}), false);

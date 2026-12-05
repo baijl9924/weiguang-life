@@ -6,6 +6,14 @@ export interface ServerAiStatus {
   sessionToken?: string;
 }
 
+const RAW_API_BASE = (
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_AI_API_BASE || ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+const AI_STATUS_URL = RAW_API_BASE ? `${RAW_API_BASE}/api/ai/status` : './api/ai/status';
+const AI_TASK_URL = RAW_API_BASE ? `${RAW_API_BASE}/api/ai/task` : './api/ai/task';
+
 let cachedStatus: ServerAiStatus | null = null;
 let cachedAt = 0;
 const STATUS_CACHE_TTL_MS = 8 * 60 * 1000;
@@ -15,7 +23,7 @@ export async function checkServerAiStatus(forceRefresh = false): Promise<ServerA
     return cachedStatus;
   }
   try {
-    const res = await fetch('./api/ai/status', { method: 'GET' });
+    const res = await fetch(AI_STATUS_URL, { method: 'GET' });
     if (!res.ok) {
       cachedStatus = { configured: false };
       cachedAt = Date.now();
@@ -46,7 +54,7 @@ export async function postServerAiTask(
   }
 
   const doPost = async (token: string) =>
-    fetch('./api/ai/task', {
+    fetch(AI_TASK_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

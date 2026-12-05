@@ -569,14 +569,56 @@ function isRateLimited(req) {
   return false;
 }
 
+const TRUSTED_EXTERNAL_HOST_PATTERNS = [
+  /^https:\/\/(?:[a-z0-9-]+\.)*qmuse\.pub$/i,
+  /^https:\/\/(?:[a-z0-9-]+\.)*alipay\.com$/i,
+  /^https:\/\/(?:[a-z0-9-]+\.)*alipayobjects\.com$/i,
+  /^https:\/\/(?:[a-z0-9-]+\.)*alipays\.com$/i,
+];
+
+function isTrustedExternalOrigin(rawOrigin) {
+  if (!rawOrigin || typeof rawOrigin !== 'string') return false;
+  const trimmed = rawOrigin.trim();
+  if (!trimmed) return false;
+  if (ALLOWED_ORIGINS.size > 0 && ALLOWED_ORIGINS.has(trimmed.toLowerCase())) {
+    return true;
+  }
+  return TRUSTED_EXTERNAL_HOST_PATTERNS.some((re) => re.test(trimmed));
+}
+
+function buildCorsHeaders(req) {
+  const rawOrigin = String(req.headers.origin || '').trim();
+  if (!rawOrigin) return {};
+  const host = String(req.headers.host || '').toLowerCase();
+  let sameOrigin = false;
+  try {
+    const u = new URL(rawOrigin);
+    sameOrigin = Boolean(host) && u.host.toLowerCase() === host;
+  } catch {
+    return {};
+  }
+  if (!sameOrigin && !isTrustedExternalOrigin(rawOrigin)) return {};
+  return {
+    'Access-Control-Allow-Origin': rawOrigin,
+    Vary: 'Origin',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-WG-Token',
+    'Access-Control-Max-Age': '600',
+  };
+}
+
 function isAllowedOrigin(req) {
+  const origin = String(req.headers.origin || '').trim();
+  if (origin && isTrustedExternalOrigin(origin)) {
+    return true;
+  }
+
   const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
   if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
     return false;
   }
 
   const host = String(req.headers.host || '').toLowerCase();
-  const origin = String(req.headers.origin || '').toLowerCase();
   const referer = String(req.headers.referer || '').toLowerCase();
 
   const checkUrlHost = (rawUrl) => {
@@ -596,10 +638,11 @@ function isAllowedOrigin(req) {
   return false;
 }
 
-function sendJson(res, statusCode, payload) {
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
   const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
   res.writeHead(statusCode, {
     ...SECURITY_HEADERS,
+    ...extraHeaders,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Content-Length': String(Buffer.byteLength(body)),
@@ -719,22 +762,25 @@ const ABAO_SKILL_MANIFEST_JSON = JSON.stringify({
 });
 
 async function handleAiTask(req, res) {
+  const corsHeaders = buildCorsHeaders(req);
+  const reply = (code, data) => sendJson(res, code, data, corsHeaders);
+
   if (!isAllowedOrigin(req)) {
-    sendJson(res, 403, { error: 'Forbidden origin' });
+    reply(403, { error: 'Forbidden origin' });
     return;
   }
   const clientIp = getClientIp(req);
   const wgToken = String(req.headers['x-wg-token'] || '');
   if (!verifySessionToken(wgToken, clientIp)) {
-    sendJson(res, 401, { error: 'Missing, mismatched, or expired session token' });
+    reply(401, { error: 'Missing, mismatched, or expired session token' });
     return;
   }
   if (!DASHSCOPE_API_KEY) {
-    sendJson(res, 503, { error: 'Server AI proxy not configured' });
+    reply(503, { error: 'Server AI proxy not configured' });
     return;
   }
   if (isRateLimited(req)) {
-    sendJson(res, 429, { error: 'Too many requests, please try again shortly' });
+    reply(429, { error: 'Too many requests, please try again shortly' });
     return;
   }
 
@@ -742,20 +788,20 @@ async function handleAiTask(req, res) {
   try {
     body = await readJsonBody(req);
   } catch (err) {
-    sendJson(res, err?.status || 400, { error: err?.message || 'Bad Request' });
+    reply(err?.status || 400, { error: err?.message || 'Bad Request' });
     return;
   }
 
   const taskName = typeof body?.task === 'string' ? body.task : '';
   const cfg = TASK_CONFIGS[taskName];
   if (!cfg) {
-    sendJson(res, 400, { error: 'Unsupported AI task' });
+    reply(400, { error: 'Unsupported AI task' });
     return;
   }
 
   const userPrompt = cfg.buildUserPrompt(body?.payload);
   if (!userPrompt) {
-    sendJson(res, 400, { error: 'Invalid or empty task payload' });
+    reply(400, { error: 'Invalid or empty task payload' });
     return;
   }
 
@@ -797,7 +843,7 @@ async function handleAiTask(req, res) {
   if (directorCacheKey) {
     const hit = DIRECTOR_BRIEF_CACHE.get(directorCacheKey);
     if (hit && Date.now() - hit.at < DIRECTOR_CACHE_TTL_MS) {
-      sendJson(res, 200, { content: hit.content });
+      reply(200, { content: hit.content });
       return;
     }
   }
@@ -811,7 +857,7 @@ async function handleAiTask(req, res) {
       content = await tryModel(secondaryModel);
     }
     if (!content) {
-      sendJson(res, 502, { error: 'Upstream AI request failed' });
+      reply(502, { error: 'Upstream AI request failed' });
       return;
     }
     if (directorCacheKey) {
@@ -821,9 +867,9 @@ async function handleAiTask(req, res) {
       }
       DIRECTOR_BRIEF_CACHE.set(directorCacheKey, { content, at: Date.now() });
     }
-    sendJson(res, 200, { content });
+    reply(200, { content });
   } catch {
-    sendJson(res, 502, { error: 'Upstream AI request failed' });
+    reply(502, { error: 'Upstream AI request failed' });
   }
 }
 
@@ -949,14 +995,39 @@ export function handleRequest(req, res) {
     return;
   }
 
+  if (
+    req.method === 'OPTIONS' &&
+    (pathname === '/api/ai/status' || pathname === '/api/ai/task' || pathname === '/api/abao/manifest')
+  ) {
+    const corsHeaders = buildCorsHeaders(req);
+    if (Object.keys(corsHeaders).length === 0) {
+      sendJson(res, 403, { error: 'Forbidden origin' });
+      return;
+    }
+    res.writeHead(204, {
+      ...SECURITY_HEADERS,
+      ...corsHeaders,
+      'Content-Length': '0',
+    });
+    res.end();
+    return;
+  }
+
   if (pathname === '/api/ai/status' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const corsHeaders = buildCorsHeaders(req);
     const clientIp = getClientIp(req);
     if (checkBucketRateLimit(statusHits, clientIp, STATUS_RATE_MAX_REQS)) {
-      sendJson(res, 429, { error: 'Too many status requests' });
+      sendJson(res, 429, { error: 'Too many status requests' }, corsHeaders);
       return;
     }
     const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-    if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+    const trustedCrossOrigin = isTrustedExternalOrigin(String(req.headers.origin || ''));
+    if (
+      secFetchSite &&
+      secFetchSite !== 'same-origin' &&
+      secFetchSite !== 'none' &&
+      !trustedCrossOrigin
+    ) {
       sendJson(res, 403, { error: 'Forbidden origin' });
       return;
     }
@@ -966,6 +1037,7 @@ export function handleRequest(req, res) {
     });
     res.writeHead(200, {
       ...SECURITY_HEADERS,
+      ...corsHeaders,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'Content-Length': String(Buffer.byteLength(payload)),
@@ -975,8 +1047,10 @@ export function handleRequest(req, res) {
   }
 
   if (pathname === '/api/abao/manifest' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const corsHeaders = buildCorsHeaders(req);
     res.writeHead(200, {
       ...SECURITY_HEADERS,
+      ...corsHeaders,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'public, max-age=300',
       'Content-Length': String(Buffer.byteLength(ABAO_SKILL_MANIFEST_JSON)),

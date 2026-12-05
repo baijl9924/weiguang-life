@@ -1,4 +1,5 @@
 import type { LifeAnalysis, SeasonId } from '../types';
+import { resolveAssetUrl } from './assetUrl';
 
 export type PosterFinishId = 'paper' | 'midnight' | 'holo';
 
@@ -91,8 +92,8 @@ export async function renderReceiptPosterDataUrl(
 
   // 1. Finish-Specific Editorial Backdrop
   const [deskImg, panoramaImg] = await Promise.all([
-    loadImage('./art/desk-receipt-bg.webp'),
-    loadImage('./art/prologue-panorama.webp'),
+    loadImage(resolveAssetUrl('./art/desk-receipt-bg.webp')),
+    loadImage(resolveAssetUrl('./art/prologue-panorama.webp')),
   ]);
 
   if (isHolo) {

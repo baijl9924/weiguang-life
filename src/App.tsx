@@ -17,6 +17,7 @@ import {
   normalizeMerchant,
   SAMPLE_PERSONAS,
 } from './data/sampleLedger';
+import { resolveAssetUrl } from './engine/assetUrl';
 import { analyzeLifeLedger } from './engine/lifeAnalyzer';
 import { mergeBillSources } from './engine/csvParser';
 import { triggerCleanCsvDownload } from './engine/cleanCsvExport';
@@ -335,7 +336,7 @@ export default function App() {
     urls.forEach((url) => {
       const img = new Image();
       img.decoding = 'async';
-      img.src = url;
+      img.src = resolveAssetUrl(url);
     });
   }, [sceneIndex]);
 

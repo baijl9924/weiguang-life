@@ -9,6 +9,8 @@
  * - Syncs `playing` state accurately with `el.play()` Promise rejection (autoplay policy).
  */
 
+import { resolveAssetUrl } from './assetUrl';
+
 export type SceneTrackId = 'theme';
 
 export interface SceneTrackMeta {
@@ -25,7 +27,7 @@ export const SCENE_SOUNDTRACKS: Record<SceneTrackId, SceneTrackMeta> = {
     titleCn: '微光流年',
     instrumentTag: '钢琴与暖弦纯音乐',
     sourceTitle: 'End Scene Glow (Open Lo-Fi · CC0)',
-    src: './audio/06-finale-glow.mp3',
+    src: resolveAssetUrl('./audio/06-finale-glow.mp3'),
   },
 };
 

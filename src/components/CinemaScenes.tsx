@@ -46,6 +46,7 @@ import type {
   HelperTabId,
   JourneyChapterId,
 } from '../engine/cinemaTimeline';
+import { resolveAssetUrl } from '../engine/assetUrl';
 import { useDreamyMontage } from '../hooks/useDreamyMontage';
 import { RollingNumber } from './RollingNumber';
 import { CinemaParticles, type ParticleTheme } from './CinemaParticles';
@@ -53,19 +54,19 @@ import { MidnightAnalogClock, SunlitLeafShadows } from './CinemaProps';
 
 const SEASON_ART: Record<SeasonId, { src: string; alt: string }> = {
   spring: {
-    src: './art/season-spring.webp',
+    src: resolveAssetUrl('./art/season-spring.webp'),
     alt: '春日晨光木窗台，玻璃瓶里的珊瑚色郁金香与窗外樱花河畔',
   },
   summer: {
-    src: './art/season-summer.webp',
+    src: resolveAssetUrl('./art/season-summer.webp'),
     alt: '夏日海边法式蓝木窗外碧青大海与冰咖啡木桌',
   },
   autumn: {
-    src: './art/season-autumn.webp',
+    src: resolveAssetUrl('./art/season-autumn.webp'),
     alt: '秋日绚烂晚霞下的老街拐角，金黄银杏与红枫映着暖灯小面馆',
   },
   winter: {
-    src: './art/season-winter.webp',
+    src: resolveAssetUrl('./art/season-winter.webp'),
     alt: '冬夜飘雪木窗边的暖黄台灯，热气腾腾的粗陶茶杯与燕麦色羊毛围巾',
   },
 };
@@ -635,7 +636,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
 
           <div className="stage-reveal-2 relative mt-2.5 h-[122px] w-full overflow-hidden rounded-2xl shadow-[0_14px_30px_-14px_rgba(68,38,18,0.28)] sm:mt-3 sm:h-[148px]">
             <img
-              src="./art/prologue-panorama.webp"
+              src={resolveAssetUrl('./art/prologue-panorama.webp')}
               alt="四季木窗全景画卷"
               width={1376}
               height={768}
@@ -1043,7 +1044,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           className="world-vermilion-poster pointer-events-none absolute inset-0 overflow-hidden"
         >
           <img
-            src="./art/care-cafe-scene.webp"
+            src={resolveAssetUrl('./art/care-cafe-scene.webp')}
             alt=""
             decoding="async"
             className="cinema-backdrop-img h-full w-full object-cover opacity-[0.26] mix-blend-soft-light"
@@ -1147,7 +1148,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
           className="world-midnight-spotlight pointer-events-none absolute inset-0 overflow-hidden"
         >
           <img
-            src="./art/care-midnight-scene.webp"
+            src={resolveAssetUrl('./art/care-midnight-scene.webp')}
             alt=""
             decoding="async"
             className="cinema-backdrop-img h-full w-full object-cover opacity-[0.34]"
@@ -1229,7 +1230,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#080D24] px-5 pt-[58px] pb-[74px]`}
       >
         <CinemaBackdrop
-          src="./art/journey-wander-scene.webp"
+          src={resolveAssetUrl('./art/journey-wander-scene.webp')}
           alt="暮色列车车窗外的跨海大桥与温暖远城灯火"
           particleTheme="starlight"
           isActive={isActive}
@@ -1505,7 +1506,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         className={`${stageAnimClass} relative flex h-full w-full flex-col overflow-hidden bg-[#100D1C] px-5 pt-[58px] pb-[74px]`}
       >
         <CinemaBackdrop
-          src="./art/first-times-hero.webp"
+          src={resolveAssetUrl('./art/first-times-hero.webp')}
           alt="仲夏夜海湾上空盛放的烟花与温暖街景"
           particleTheme="fireworks"
           isActive={isActive}
@@ -1730,7 +1731,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
         className={`${stageAnimClass} relative flex h-full w-full flex-col justify-between overflow-hidden px-5 pt-[58px] pb-[74px]`}
       >
         <CinemaBackdrop
-          src="./art/highlight-treat-scene.webp"
+          src={resolveAssetUrl('./art/highlight-treat-scene.webp')}
           alt="金色黄昏海边栈道、远方摩天轮与向日葵花束礼物"
           particleTheme="fireflies"
           isActive={isActive}
@@ -3131,7 +3132,7 @@ export const CinemaScenes: React.FC<CinemaScenesProps> = React.memo(({
                 )}
                 <div className="relative h-[94px] w-full overflow-hidden">
                   <img
-                    src="./art/prologue-panorama.webp"
+                    src={resolveAssetUrl('./art/prologue-panorama.webp')}
                     alt="四季电影剧照横幅"
                     width={1376}
                     height={768}

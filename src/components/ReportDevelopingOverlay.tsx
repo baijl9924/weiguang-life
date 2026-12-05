@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, CheckCircle2, Feather, Film, ShieldCheck } from 'lucide-react';
 import type { AiDirectorBrief, LifeAnalysis, MemoryCurationReport } from '../types';
+import { resolveAssetUrl } from '../engine/assetUrl';
 
 export const MOOD_LINE_OPTIONS = [
   '慢慢来，今年也有好好照顾自己',
@@ -27,11 +28,11 @@ interface ReportDevelopingOverlayProps {
 }
 
 const PREVIEW_FRAMES = [
-  { src: './art/season-spring.webp', label: '四季画卷' },
-  { src: './art/care-cafe-scene.webp', label: '偏爱老店' },
-  { src: './art/care-midnight-scene.webp', label: '最晚那盏灯' },
-  { src: './art/journey-wander-scene.webp', label: '跨城足迹' },
-  { src: './art/highlight-treat-scene.webp', label: '高光犒赏' },
+  { src: resolveAssetUrl('./art/season-spring.webp'), label: '四季画卷' },
+  { src: resolveAssetUrl('./art/care-cafe-scene.webp'), label: '偏爱老店' },
+  { src: resolveAssetUrl('./art/care-midnight-scene.webp'), label: '最晚那盏灯' },
+  { src: resolveAssetUrl('./art/journey-wander-scene.webp'), label: '跨城足迹' },
+  { src: resolveAssetUrl('./art/highlight-treat-scene.webp'), label: '高光犒赏' },
 ];
 
 /**

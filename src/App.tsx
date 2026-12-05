@@ -1763,7 +1763,7 @@ export default function App() {
         style={{ background: ambientBg }}
       />
 
-      {/* Cohesive Centered Desktop Studio Triptych: [9:16 Report] + [Life Agent Copilot] + [Attached Chapter Rail] */}
+      {/* Cohesive Centered Desktop Studio Duo: [9:16 Report] + [Life Agent Copilot] */}
       <div className="relative z-10 flex h-full w-full items-center justify-center gap-5 sm:px-6">
         {/* Classic Big-Tech 9:16 Annual Report Stage Frame */}
         <div
@@ -1904,46 +1904,50 @@ export default function App() {
           onNotify={showToast}
           onEditingChange={setIsEditingText}
         />
-
-        {/* Attached High-Contrast Desktop Chapter Rail (zero orphaned 200px gap!) */}
-        <aside
-          aria-label="桌面端章节快速导航"
-          className="hidden shrink-0 flex-col items-end gap-2 rounded-2xl border border-[#E6BC72]/18 bg-[#181411]/86 px-3 py-3.5 shadow-xl backdrop-blur-md lg:flex"
-        >
-          {CINEMA_SCENES.map((sc, idx) => {
-            const active = idx === sceneIndex;
-            return (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => goToScene(idx)}
-                className="group flex items-center gap-2 py-0.5 text-right"
-                aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
-              >
-                <span
-                  className={`text-[12px] tracking-[0.06em] transition-opacity ${
-                    active
-                      ? 'font-semibold text-[#FCE8BA] opacity-100'
-                      : 'text-[#EFE4D4] opacity-85 group-hover:opacity-100'
-                  }`}
-                >
-                  {sc.shortLabel}
-                </span>
-                <span
-                  className={`block rounded-full transition-transform duration-200 ${
-                    active
-                      ? 'h-2.5 w-2.5 scale-110 bg-[#E6BC72]'
-                      : 'h-1.5 w-1.5 bg-[#EFE4D4]/65 group-hover:scale-125 group-hover:bg-white'
-                  }`}
-                />
-              </button>
-            );
-          })}
-          <p className="mt-2 border-t border-white/12 pt-2 text-[10.5px] tracking-[0.03em] text-[#DDD0BE]">
-            ↑↓翻页 · 空格
-          </p>
-        </aside>
       </div>
+
+      {/* Whisper-Quiet Ethereal External Desktop Chapter Rail (floats softly in far-right ambience) */}
+      <aside
+        aria-label="桌面端章节快速导航"
+        className={`fixed top-1/2 right-7 z-20 -translate-y-1/2 flex-col items-end gap-2.5 opacity-80 transition-opacity duration-300 hover:opacity-100 ${
+          agentDesktopOpen ? 'hidden xl:flex' : 'hidden lg:flex'
+        }`}
+      >
+        {CINEMA_SCENES.map((sc, idx) => {
+          const active = idx === sceneIndex;
+          return (
+            <button
+              key={sc.id}
+              type="button"
+              onClick={() => goToScene(idx)}
+              className="group flex items-center gap-2.5 py-0.5 text-right"
+              aria-label={`跳至第 ${idx + 1} 幕：${sc.shortLabel}`}
+            >
+              <span
+                className={`text-[11px] tracking-[0.12em] tabular-nums transition-opacity duration-300 ${
+                  active
+                    ? 'font-medium text-[#FCE8BA] opacity-100'
+                    : 'text-[#E4D8C6]/60 opacity-50 group-hover:opacity-95'
+                }`}
+              >
+                {String(idx + 1).padStart(2, '0')} {sc.shortLabel}
+              </span>
+              <span
+                className={`block rounded-full transition-transform duration-300 ${
+                  active
+                    ? 'h-2.5 w-2.5 scale-110 bg-[#FCE8BA] shadow-[0_0_12px_rgba(252,232,186,0.8)]'
+                    : 'h-1.5 w-1.5 bg-white/30 group-hover:scale-125 group-hover:bg-[#FCE8BA]/80'
+                }`}
+              />
+            </button>
+          );
+        })}
+        <p className="mt-3 text-right text-[10px] leading-relaxed tracking-[0.08em] text-[#E4D8C6]/35">
+          滚轮 / ↑↓
+          <br />
+          空格播放
+        </p>
+      </aside>
 
       <EntryGatewayModal
         open={gatewayOpen}
